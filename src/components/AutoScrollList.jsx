@@ -95,6 +95,7 @@ export default function AutoScrollList() {
       {/* Auto-scrolling List Container */}
       <div className="relative h-80 overflow-hidden rounded-xl bg-gray-50">
         <motion.div
+          key={activeTab} // Add key to reset animation on tab change
           animate={{
             y: [0, -1000],
           }}
@@ -102,18 +103,15 @@ export default function AutoScrollList() {
             duration: 20,
             repeat: Infinity,
             ease: 'linear',
-          }}
-          whileHover={{
-            animationPlayState: 'paused',
+            repeatType: 'loop',
           }}
           className="space-y-3 p-4"
+          onMouseEnter={(e) => e.currentTarget.style.animationPlayState = 'paused'}
+          onMouseLeave={(e) => e.currentTarget.style.animationPlayState = 'running'}
         >
           {duplicatedData.map((item, index) => (
-            <motion.div
+            <div
               key={`${item.id}-${index}`}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: index * 0.1 }}
               className="flex items-center gap-3 p-3 bg-white rounded-lg shadow-sm hover:shadow-md transition-all"
             >
               {/* Avatar */}
@@ -148,7 +146,7 @@ export default function AutoScrollList() {
               <div className="flex-shrink-0">
                 <span className="badge badge-status-success text-xs">✓ Success</span>
               </div>
-            </motion.div>
+            </div>
           ))}
         </motion.div>
 

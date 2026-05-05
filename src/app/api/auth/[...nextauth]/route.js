@@ -10,7 +10,7 @@ const handler = NextAuth({
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        // 🔥 এখানে তুমি DB check করবা
+        
         const { email, password } = credentials;
 
         // demo user (later DB use করবা)
