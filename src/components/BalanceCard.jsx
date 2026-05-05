@@ -1,65 +1,32 @@
 'use client'
 
-import { useSession } from 'next-auth/react'
-import { useEffect, useState } from 'react'
 import { TrendingUp, ShoppingBag, RefreshCw } from 'lucide-react'
+import { useUserBalance, usePendingRecharges } from '@/hooks/useUserBalance'
 
 export default function BalanceCard() {
-  const { data: session, update } = useSession()
-  const [refreshing, setRefreshing] = useState(false)
-  
-  const balance = session?.user?.balance || 0
-
-  // Auto-refresh balance every 10 seconds
-  useEffect(() => {
-    const interval = setInterval(async () => {
-      await refreshBalance()
-    }, 10000) // 10 seconds
-
-    return () => clearInterval(interval)
-  }, [])
-
-  const refreshBalance = async () => {
-    try {
-      setRefreshing(true)
-      
-      // Fetch updated user data
-      const response = await fetch('/api/auth/update-session', {
-        method: 'POST',
-      })
-      
-      const result = await response.json()
-      
-      if (result.success) {
-        // Update session with new data
-        await update({
-          ...session,
-          user: {
-            ...session?.user,
-            ...result.user
-          }
-        })
-      }
-    } catch (error) {
-      console.error('Failed to refresh balance:', error)
-    } finally {
-      setRefreshing(false)
-    }
-  }
+  const { balance, refresh, isRefreshing } = useUserBalance()
+  const { hasPending, pendingCount } = usePendingRecharges()
 
   return (
     <div className="bg-gradient-to-r from-purple-600 via-purple-500 to-blue-600 rounded-3xl p-6 text-white shadow-xl">
       {/* Available Balance */}
       <div className="mb-6">
         <div className="flex items-center justify-between mb-2">
-          <p className="text-sm opacity-90">Available Balance</p>
+          <div className="flex items-center gap-2">
+            <p className="text-sm opacity-90">Available Balance</p>
+            {hasPending && (
+              <span className="text-xs bg-yellow-500/20 text-yellow-300 px-2 py-0.5 rounded-full animate-pulse">
+                {pendingCount} Pending
+              </span>
+            )}
+          </div>
           <button
-            onClick={refreshBalance}
-            disabled={refreshing}
-            className="p-1 hover:bg-white/10 rounded-lg transition-all"
+            onClick={refresh}
+            disabled={isRefreshing}
+            className="p-1.5 hover:bg-white/20 rounded-lg transition-all disabled:opacity-50"
             title="Refresh balance"
           >
-            <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
+            <RefreshCw size={18} className={isRefreshing ? 'animate-spin' : ''} />
           </button>
         </div>
         <h1 className="text-4xl font-bold tracking-tight">${balance.toFixed(2)}</h1>
