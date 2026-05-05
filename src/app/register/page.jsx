@@ -24,6 +24,8 @@ export default function RegisterPage() {
   const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState(false)
   
   const {
     register,
@@ -35,16 +37,42 @@ export default function RegisterPage() {
 
   const onSubmit = async (data) => {
     try {
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      setError('')
+      setSuccess(false)
       
-      // Here you would typically register the user with your backend
-      console.log('Registration data:', data)
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
       
-      // On successful registration, redirect to login
-      router.push('/login')
+      // Call backend registration API
+      const response = await fetch(`${apiUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: data.email,
+          password: data.password,
+          invitationCode: data.invitationCode,
+        }),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        setError(result.message || 'Registration failed')
+        return
+      }
+
+      // Show success message
+      setSuccess(true)
+      
+      // Redirect to login after 2 seconds
+      setTimeout(() => {
+        router.push('/login')
+      }, 2000)
+      
     } catch (error) {
       console.error('Registration error:', error)
+      setError('An error occurred during registration')
     }
   }
 
@@ -66,6 +94,34 @@ export default function RegisterPage() {
         {/* Form Card */}
         <div className="card">
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            {/* Error Message */}
+            {error && (
+              <div 
+                className="p-3 rounded-lg text-sm"
+                style={{ 
+                  backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                  color: 'var(--color-danger)',
+                  border: '1px solid var(--color-danger)'
+                }}
+              >
+                {error}
+              </div>
+            )}
+
+            {/* Success Message */}
+            {success && (
+              <div 
+                className="p-3 rounded-lg text-sm"
+                style={{ 
+                  backgroundColor: 'rgba(22, 163, 74, 0.1)',
+                  color: 'var(--color-success)',
+                  border: '1px solid var(--color-success)'
+                }}
+              >
+                Registration successful! Redirecting to login...
+              </div>
+            )}
+
             {/* Email Field */}
             <div>
               <label

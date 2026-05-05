@@ -14,9 +14,6 @@ export async function middleware(request) {
   const publicRoutes = [
     '/login',
     '/register',
-    '/api/auth/signin',
-    '/api/auth/callback',
-    '/api/auth/error',
   ];
 
   // Check if the current path is a public route
@@ -34,7 +31,7 @@ export async function middleware(request) {
   }
 
   // Protected routes that require authentication
-  const protectedRoutes = ['/home', '/dashboard', '/user', '/admin'];
+  const protectedRoutes = ['/home', '/dashboard', '/user', '/admin', '/grab', '/order', '/referral', '/service', '/vip-benefits'];
   const isProtectedRoute = protectedRoutes.some(route => pathname.startsWith(route));
 
   // If user is not authenticated and trying to access protected route
@@ -56,7 +53,6 @@ export async function middleware(request) {
 // Configure which routes the middleware should run on
 export const config = {
   matcher: [
-  
     '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 };
