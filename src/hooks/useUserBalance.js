@@ -48,7 +48,7 @@ export function useUserBalance() {
     refetchOnWindowFocus: true,
     onSuccess: async (data) => {
       // Update NextAuth session when data changes
-      if (data.balance !== session?.user?.balance) {
+      if (data && data.balance !== session?.user?.balance) {
         await update({
           ...session,
           user: {
