@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { ArrowLeft, HelpCircle, Wallet, AlertCircle, CheckCircle } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { ArrowLeft, HelpCircle, Wallet, AlertCircle, CheckCircle, Clock, CheckCircle2, XCircle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { useUserBalance, usePendingWithdrawals } from '@/hooks/useUserBalance';
@@ -19,8 +19,30 @@ export default function WithdrawPage() {
   const [accountName, setAccountName] = useState('');
   const [bankName, setBankName] = useState('');
   const [loading, setLoading] = useState(false);
+  const [withdrawalHistory, setWithdrawalHistory] = useState([]);
+  const [showHistory, setShowHistory] = useState(false);
 
   const quickAmounts = [100, 300, 500, 1000, 2000, 3000, 5000, 10000];
+
+  // Fetch withdrawal history
+  useEffect(() => {
+    if (session?.user?.id) {
+      fetchWithdrawalHistory();
+    }
+  }, [session]);
+
+  const fetchWithdrawalHistory = async () => {
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+      const response = await fetch(`${apiUrl}/api/withdrawal/history/${session.user.id}`);
+      const result = await response.json();
+      if (result.success) {
+        setWithdrawalHistory(result.data);
+      }
+    } catch (error) {
+      console.error('Failed to fetch withdrawal history:', error);
+    }
+  };
 
   const handleQuickAmount = (value) => {
     setAmount(value.toString());
@@ -106,6 +128,7 @@ export default function WithdrawPage() {
         setAccountName('');
         setBankName('');
         refresh();
+        fetchWithdrawalHistory(); // Refresh history
       } else {
         toast.error(result.message || 'Failed to submit withdrawal request');
       }
@@ -115,6 +138,24 @@ export default function WithdrawPage() {
       toast.error('Failed to submit withdrawal request. Please try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const getStatusIcon = (status) => {
+    switch (status) {
+      case 'pending': return <Clock className="text-yellow-500" size={20} />;
+      case 'approved': return <CheckCircle2 className="text-green-500" size={20} />;
+      case 'rejected': return <XCircle className="text-red-500" size={20} />;
+      default: return null;
+    }
+  };
+
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'pending': return 'bg-yellow-100 text-yellow-800';
+      case 'approved': return 'bg-green-100 text-green-800';
+      case 'rejected': return 'bg-red-100 text-red-800';
+      default: return 'bg-gray-100 text-gray-800';
     }
   };
 
@@ -130,7 +171,10 @@ export default function WithdrawPage() {
             <ArrowLeft size={24} />
           </button>
           <h1 className="text-xl font-bold tracking-wide">WITHDRAW</h1>
-          <button className="p-2 rounded-lg transition-all hover:bg-white/10">
+          <button 
+            onClick={() => setShowHistory(!showHistory)}
+            className="p-2 rounded-lg transition-all hover:bg-white/10"
+          >
             <HelpCircle size={24} />
           </button>
         </div>
@@ -160,6 +204,51 @@ export default function WithdrawPage() {
             )}
           </div>
         </div>
+
+        {/* Withdrawal History */}
+        {showHistory && withdrawalHistory.length > 0 && (
+          <div className="bg-white rounded-2xl p-6 shadow-md">
+            <h3 className="text-gray-700 font-semibold mb-4 text-sm uppercase tracking-wide">
+              Withdrawal History
+            </h3>
+            <div className="space-y-3 max-h-96 overflow-y-auto">
+              {withdrawalHistory.map((withdrawal) => (
+                <div key={withdrawal._id} className="border border-gray-200 rounded-lg p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      {getStatusIcon(withdrawal.status)}
+                      <span className="font-semibold text-gray-900">
+                        ${withdrawal.amount.toFixed(2)}
+                      </span>
+                    </div>
+                    <span className={`px-3 py-1 rounded-full text-xs font-semibold ${getStatusColor(withdrawal.status)}`}>
+                      {withdrawal.status.toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="text-sm text-gray-600 space-y-1">
+                    <p>Method: {withdrawal.withdrawalMethod}</p>
+                    <p>Account: {withdrawal.accountDetails?.accountName}</p>
+                    <p>Number: {withdrawal.accountDetails?.accountNumber}</p>
+                    {withdrawal.accountDetails?.bankName && (
+                      <p>Bank: {withdrawal.accountDetails.bankName}</p>
+                    )}
+                    <p>Requested: {new Date(withdrawal.requestedAt).toLocaleString()}</p>
+                    {withdrawal.status === 'approved' && withdrawal.approvedAt && (
+                      <p className="text-green-600 font-medium">
+                        Approved: {new Date(withdrawal.approvedAt).toLocaleString()}
+                      </p>
+                    )}
+                    {withdrawal.status === 'rejected' && withdrawal.rejectionReason && (
+                      <p className="text-red-600 font-medium">
+                        Reason: {withdrawal.rejectionReason}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Withdrawal Method Selection */}
         <div className="card">
