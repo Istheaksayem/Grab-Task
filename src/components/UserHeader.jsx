@@ -1,10 +1,50 @@
 'use client'
 
-import { Copy, Star } from 'lucide-react'
-import { useState } from 'react'
+import { Copy, Star, RefreshCw } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { useSession } from 'next-auth/react'
 
 export default function UserHeader({ user }) {
   const [copied, setCopied] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const { data: session, update } = useSession()
+
+  // Auto-refresh balance every 10 seconds
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      await refreshBalance()
+    }, 10000) // 10 seconds
+
+    return () => clearInterval(interval)
+  }, [])
+
+  const refreshBalance = async () => {
+    try {
+      setRefreshing(true)
+      
+      // Fetch updated user data
+      const response = await fetch('/api/auth/update-session', {
+        method: 'POST',
+      })
+      
+      const result = await response.json()
+      
+      if (result.success) {
+        // Update session with new data
+        await update({
+          ...session,
+          user: {
+            ...session?.user,
+            ...result.user
+          }
+        })
+      }
+    } catch (error) {
+      console.error('Failed to refresh balance:', error)
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const handleCopyInviteCode = () => {
     navigator.clipboard.writeText(user.inviteCode)
@@ -80,7 +120,17 @@ export default function UserHeader({ user }) {
       <div className="grid grid-cols-2 gap-3 mt-4">
         {/* Available Balance */}
         <div className="bg-white/10 backdrop-blur-md rounded-xl p-4 border border-white/20">
-          <p className="text-xs opacity-75 mb-1">Available Balance</p>
+          <div className="flex items-center justify-between mb-1">
+            <p className="text-xs opacity-75">Available Balance</p>
+            <button
+              onClick={refreshBalance}
+              disabled={refreshing}
+              className="p-1 hover:bg-white/10 rounded-lg transition-all"
+              title="Refresh balance"
+            >
+              <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
+            </button>
+          </div>
           <p className="text-xl font-bold">${user.availableBalance}</p>
           <p className="text-xs opacity-75 mt-1">≈ {user.availableBalance} USDT</p>
         </div>

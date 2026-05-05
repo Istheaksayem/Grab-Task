@@ -30,8 +30,29 @@ export async function middleware(request) {
     return NextResponse.next();
   }
 
-  // Protected routes that require authentication
-  const protectedRoutes = ['/home', '/dashboard', '/user', '/admin', '/grab', '/order', '/referral', '/service', '/vip-benefits'];
+  // Check if trying to access admin routes
+  const isAdminRoute = pathname.startsWith('/admin');
+  
+  // If trying to access admin route
+  if (isAdminRoute) {
+    // Not authenticated - redirect to login
+    if (!token) {
+      const loginUrl = new URL('/login', request.url);
+      loginUrl.searchParams.set('callbackUrl', pathname);
+      return NextResponse.redirect(loginUrl);
+    }
+    
+    // Authenticated but not admin - redirect to user home
+    if (token.role !== 'admin') {
+      return NextResponse.redirect(new URL('/home', request.url));
+    }
+    
+    // Admin user - allow access
+    return NextResponse.next();
+  }
+
+  // Protected user routes
+  const protectedRoutes = ['/home', '/dashboard', '/user', '/grab', '/order', '/referral', '/service', '/vip-benefits', '/recharge', '/withdraw'];
   const isProtectedRoute = protectedRoutes.some(route => pathname.startsWith(route));
 
   // If user is not authenticated and trying to access protected route
@@ -43,7 +64,12 @@ export async function middleware(request) {
 
   // If user is authenticated and trying to access login/register
   if (token && (pathname === '/login' || pathname === '/register')) {
-    return NextResponse.redirect(new URL('/home', request.url));
+    // Redirect based on role
+    if (token.role === 'admin') {
+      return NextResponse.redirect(new URL('/admin', request.url));
+    } else {
+      return NextResponse.redirect(new URL('/home', request.url));
+    }
   }
 
   // Allow access to all other routes

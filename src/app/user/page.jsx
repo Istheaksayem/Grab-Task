@@ -1,5 +1,7 @@
 'use client'
 
+import { useSession } from 'next-auth/react'
+import { useRouter } from 'next/navigation'
 import BottomNavbar from '@/components/BottomNavbar'
 import UserHeader from '@/components/UserHeader'
 import ActionGrid from '@/components/ActionGrid'
@@ -7,17 +9,40 @@ import InfoCard from '@/components/InfoCard'
 import { Crown, Gift } from 'lucide-react'
 
 export default function UserPage() {
-  // Sample user data
+  const { data: session, status } = useSession()
+  const router = useRouter()
+
+  // Redirect if not authenticated
+  if (status === 'unauthenticated') {
+    router.push('/login')
+    return null
+  }
+
+  // Loading state
+  if (status === 'loading') {
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-main)' }}>
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-700 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Loading...</p>
+        </div>
+      </div>
+    )
+  }
+
+  // Real user data from session
   const userData = {
-    username: 'jenny@3656',
-    userId: 'USR123456',
-    avatar: null, // Will use default
-    isVip: true,
-    vipLevel: 3,
-    inviteCode: 'GRAB2024XYZ',
-    creditScore: 850,
-    availableBalance: '12,458.50',
-    frozenAmount: '1,250.00',
+    username: session?.user?.name || session?.user?.email?.split('@')[0] || 'User',
+    userId: session?.user?.id || 'N/A',
+    avatar: null,
+    isVip: session?.user?.vipTier !== 'Regular',
+    vipLevel: session?.user?.vipTier === 'VIP 1' ? 1 : 
+              session?.user?.vipTier === 'VIP 2' ? 2 : 
+              session?.user?.vipTier === 'VIP 3' ? 3 : 0,
+    inviteCode: 'GRAB2024XYZ', // You can add this to user schema later
+    creditScore: 850, // You can add this to user schema later
+    availableBalance: (session?.user?.balance || 0).toFixed(2),
+    frozenAmount: '0.00', // You can add this to user schema later
   }
 
   return (

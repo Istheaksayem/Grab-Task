@@ -33,13 +33,22 @@ export default function LoginPage() {
     const res = await signIn('credentials', {
       email: data.email,
       password: data.password,
-      redirect: false, // 🔥 important
+      redirect: false,
     })
 
     if (res?.error) {
       setError('Invalid email or password')
     } else {
-      router.push('/home') // 🔥 login success redirect to home page
+      // Get session to check user role
+      const response = await fetch('/api/auth/session')
+      const session = await response.json()
+      
+      // Redirect based on role
+      if (session?.user?.role === 'admin') {
+        router.push('/admin') // Admin dashboard
+      } else {
+        router.push('/home') // User dashboard
+      }
     }
   }
 

@@ -1,20 +1,48 @@
 'use client';
 
 import { TrendingUp } from 'lucide-react';
+import { useState, useEffect } from 'react';
 
 export default function RevenueChart({ timeRange }) {
-  // Mock data - replace with real data
-  const data = [
-    { day: 'Mon', revenue: 4200 },
-    { day: 'Tue', revenue: 5100 },
-    { day: 'Wed', revenue: 4800 },
-    { day: 'Thu', revenue: 6200 },
-    { day: 'Fri', revenue: 7100 },
-    { day: 'Sat', revenue: 8500 },
-    { day: 'Sun', revenue: 7800 },
-  ];
+  const [chartData, setChartData] = useState([]);
+  const [totalRevenue, setTotalRevenue] = useState(0);
+  const [growth, setGrowth] = useState('+0.0%');
+  const [loading, setLoading] = useState(true);
 
-  const maxRevenue = Math.max(...data.map((d) => d.revenue));
+  useEffect(() => {
+    fetchRevenueData();
+  }, [timeRange]);
+
+  const fetchRevenueData = async () => {
+    try {
+      setLoading(true);
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+      const response = await fetch(`${apiUrl}/api/admin/dashboard/revenue-chart?timeRange=${timeRange}`);
+      const result = await response.json();
+      
+      if (result.success) {
+        setChartData(result.data.chartData);
+        setTotalRevenue(result.data.totalRevenue);
+        setGrowth(result.data.growth);
+      }
+    } catch (error) {
+      console.error('Failed to fetch revenue data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="card">
+        <div className="flex items-center justify-center h-64">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-700"></div>
+        </div>
+      </div>
+    );
+  }
+
+  const maxRevenue = Math.max(...chartData.map((d) => d.revenue), 1);
 
   return (
     <div className="card">
@@ -25,30 +53,36 @@ export default function RevenueChart({ timeRange }) {
         </div>
         <div className="flex items-center gap-2 text-green-500">
           <TrendingUp size={20} />
-          <span className="text-sm font-semibold">+18.2%</span>
+          <span className="text-sm font-semibold">{growth}</span>
         </div>
       </div>
 
       {/* Simple Bar Chart */}
       <div className="flex items-end justify-between gap-4 h-64">
-        {data.map((item, index) => {
-          const height = (item.revenue / maxRevenue) * 100;
-          return (
-            <div key={index} className="flex-1 flex flex-col items-center gap-2">
-              <div className="w-full flex flex-col items-center justify-end h-full">
-                <div className="text-xs font-semibold text-gray-700 mb-2">
-                  ₹{(item.revenue / 1000).toFixed(1)}k
+        {chartData.length > 0 ? (
+          chartData.map((item, index) => {
+            const height = maxRevenue > 0 ? (item.revenue / maxRevenue) * 100 : 0;
+            return (
+              <div key={index} className="flex-1 flex flex-col items-center gap-2">
+                <div className="w-full flex flex-col items-center justify-end h-full">
+                  <div className="text-xs font-semibold text-gray-700 mb-2">
+                    {item.revenue > 0 ? `$${(item.revenue / 1000).toFixed(1)}k` : '$0'}
+                  </div>
+                  <div
+                    className="w-full bg-gradient-to-t from-purple-500 to-blue-500 rounded-t-lg transition-all hover:opacity-80 cursor-pointer"
+                    style={{ height: `${Math.max(height, 2)}%` }}
+                    title={`$${item.revenue.toFixed(2)}`}
+                  ></div>
                 </div>
-                <div
-                  className="w-full bg-gradient-to-t from-purple-500 to-blue-500 rounded-t-lg transition-all hover:opacity-80 cursor-pointer"
-                  style={{ height: `${height}%` }}
-                  title={`₹${item.revenue}`}
-                ></div>
+                <span className="text-xs text-gray-600 font-medium">{item.day}</span>
               </div>
-              <span className="text-xs text-gray-600 font-medium">{item.day}</span>
-            </div>
-          );
-        })}
+            );
+          })
+        ) : (
+          <div className="w-full flex items-center justify-center h-full text-gray-500">
+            No revenue data available
+          </div>
+        )}
       </div>
 
       {/* Legend */}
@@ -61,7 +95,7 @@ export default function RevenueChart({ timeRange }) {
         </div>
         <div className="text-right">
           <p className="text-sm text-gray-500">Total Revenue</p>
-          <p className="text-xl font-bold text-gray-900">₹43,700</p>
+          <p className="text-xl font-bold text-gray-900">${totalRevenue.toFixed(2)}</p>
         </div>
       </div>
     </div>
