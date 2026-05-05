@@ -3,16 +3,21 @@
 import { useState } from 'react';
 import { ArrowLeft, HelpCircle, Wallet, AlertCircle, CheckCircle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
+import { useUserBalance, usePendingWithdrawals } from '@/hooks/useUserBalance';
 
 export default function WithdrawPage() {
   const router = useRouter();
+  const { data: session } = useSession();
+  const { balance, refresh } = useUserBalance();
+  const { pendingCount } = usePendingWithdrawals();
+  
   const [amount, setAmount] = useState('');
-  const [fundPassword, setFundPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-
-  const balance = 455.78;
-  const walletAddress = 'TQb2Ms3****9v7YlXtD4ha';
-  const fullWalletAddress = 'TQb2Ms3Kx8Hv2Jq9v7YlXtD4ha';
+  const [withdrawalMethod, setWithdrawalMethod] = useState('Bank Transfer');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [accountName, setAccountName] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const quickAmounts = [100, 300, 500, 1000, 2000, 3000, 5000, 10000];
 
@@ -24,22 +29,70 @@ export default function WithdrawPage() {
     setAmount(balance.toString());
   };
 
-  const handleWithdraw = () => {
+  const handleWithdraw = async () => {
     if (!amount || parseFloat(amount) <= 0) {
       alert('Please enter a valid amount');
       return;
     }
-    if (!fundPassword) {
-      alert('Please enter your fund password');
+
+    const withdrawAmount = parseFloat(amount);
+    
+    if (withdrawAmount > balance) {
+      alert(`Insufficient balance. Available: $${balance.toFixed(2)}`);
       return;
     }
-    
-    const withdrawAmount = parseFloat(amount);
-    const fee = withdrawAmount * 0.05;
-    const finalAmount = withdrawAmount - fee;
 
-    console.log('Withdraw:', { amount: withdrawAmount, fee, finalAmount, fundPassword });
-    alert(`Withdrawal request for $${withdrawAmount} submitted!\nFee: $${fee.toFixed(2)}\nYou will receive: $${finalAmount.toFixed(2)}`);
+    if (withdrawAmount < 100) {
+      alert('Minimum withdrawal amount is $100');
+      return;
+    }
+
+    if (!accountNumber || !accountName) {
+      alert('Please fill in all account details');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+      const response = await fetch(`${apiUrl}/api/withdrawal/request`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          userId: session?.user?.id,
+          email: session?.user?.email,
+          amount: withdrawAmount,
+          withdrawalMethod,
+          accountDetails: {
+            accountNumber,
+            accountName,
+            bankName: withdrawalMethod === 'Bank Transfer' ? bankName : null,
+          }
+        }),
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        alert(`Withdrawal request submitted successfully!\nAmount: $${withdrawAmount.toFixed(2)}\nStatus: Pending approval`);
+        setAmount('');
+        setAccountNumber('');
+        setAccountName('');
+        setBankName('');
+        // Refresh balance
+        refresh();
+      } else {
+        alert(result.message || 'Failed to submit withdrawal request');
+      }
+    } catch (error) {
+      console.error('Withdrawal error:', error);
+      alert('Failed to submit withdrawal request. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -75,24 +128,128 @@ export default function WithdrawPage() {
                 Withdrawal in full
               </button>
             </div>
+            {pendingCount > 0 && (
+              <div className="mt-3 px-4 py-2 bg-yellow-500/20 rounded-full inline-block">
+                <span className="text-yellow-300 text-sm font-semibold">
+                  {pendingCount} Pending Withdrawal{pendingCount > 1 ? 's' : ''}
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Wallet Selection Card */}
+        {/* Withdrawal Method Selection */}
         <div className="card">
-          <div className="flex items-center gap-4 p-4 rounded-xl border-2 transition-all" style={{ borderColor: 'var(--color-primary)', background: 'var(--bg-hover)' }}>
-            <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ background: 'var(--gradient-primary)' }}>
-              <Wallet size={24} style={{ color: 'var(--text-white)' }} />
+          <label className="block font-semibold mb-3 text-sm uppercase tracking-wide" style={{ color: 'var(--text-primary)' }}>
+            Withdrawal Method
+          </label>
+          <div className="space-y-3">
+            <button
+              onClick={() => setWithdrawalMethod('Bank Transfer')}
+              className={`w-full flex items-center gap-4 p-4 rounded-xl border-2 transition-all ${
+                withdrawalMethod === 'Bank Transfer' ? 'border-purple-600' : 'border-gray-200'
+              }`}
+              style={{ background: 'var(--bg-hover)' }}
+            >
+              <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ background: 'var(--gradient-primary)' }}>
+                <Wallet size={24} style={{ color: 'var(--text-white)' }} />
+              </div>
+              <div className="flex-1 text-left">
+                <h3 className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  Bank Transfer
+                </h3>
+                <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+                  Direct to your bank account
+                </p>
+              </div>
+              {withdrawalMethod === 'Bank Transfer' && (
+                <CheckCircle size={24} style={{ color: 'var(--color-primary)' }} />
+              )}
+            </button>
+
+            <button
+              onClick={() => setWithdrawalMethod('Mobile Money')}
+              className={`w-full flex items-center gap-4 p-4 rounded-xl border-2 transition-all ${
+                withdrawalMethod === 'Mobile Money' ? 'border-purple-600' : 'border-gray-200'
+              }`}
+              style={{ background: 'var(--bg-hover)' }}
+            >
+              <div className="w-12 h-12 rounded-full flex items-center justify-center bg-green-600">
+                <span className="text-2xl">📱</span>
+              </div>
+              <div className="flex-1 text-left">
+                <h3 className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  Mobile Money
+                </h3>
+                <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
+                  bKash, Nagad, Rocket
+                </p>
+              </div>
+              {withdrawalMethod === 'Mobile Money' && (
+                <CheckCircle size={24} style={{ color: 'var(--color-primary)' }} />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Account Details */}
+        <div className="card">
+          <label className="block font-semibold mb-3 text-sm uppercase tracking-wide" style={{ color: 'var(--text-primary)' }}>
+            Account Details
+          </label>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm mb-2" style={{ color: 'var(--text-secondary)' }}>
+                Account Name
+              </label>
+              <input
+                type="text"
+                value={accountName}
+                onChange={(e) => setAccountName(e.target.value)}
+                placeholder="Enter account holder name"
+                className="w-full px-4 py-3 rounded-xl border-2 outline-none transition-all"
+                style={{ 
+                  borderColor: accountName ? 'var(--color-primary)' : 'var(--border-light)',
+                  color: 'var(--text-primary)'
+                }}
+              />
             </div>
-            <div className="flex-1">
-              <h3 className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                Withdraw cash to USDT
-              </h3>
-              <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-                USDT-TRC20: {walletAddress}
-              </p>
+
+            <div>
+              <label className="block text-sm mb-2" style={{ color: 'var(--text-secondary)' }}>
+                Account Number
+              </label>
+              <input
+                type="text"
+                value={accountNumber}
+                onChange={(e) => setAccountNumber(e.target.value)}
+                placeholder={withdrawalMethod === 'Bank Transfer' ? 'Enter bank account number' : 'Enter mobile number'}
+                className="w-full px-4 py-3 rounded-xl border-2 outline-none transition-all"
+                style={{ 
+                  borderColor: accountNumber ? 'var(--color-primary)' : 'var(--border-light)',
+                  color: 'var(--text-primary)'
+                }}
+              />
             </div>
-            <CheckCircle size={24} style={{ color: 'var(--color-primary)' }} />
+
+            {withdrawalMethod === 'Bank Transfer' && (
+              <div>
+                <label className="block text-sm mb-2" style={{ color: 'var(--text-secondary)' }}>
+                  Bank Name
+                </label>
+                <input
+                  type="text"
+                  value={bankName}
+                  onChange={(e) => setBankName(e.target.value)}
+                  placeholder="Enter bank name"
+                  className="w-full px-4 py-3 rounded-xl border-2 outline-none transition-all"
+                  style={{ 
+                    borderColor: bankName ? 'var(--color-primary)' : 'var(--border-light)',
+                    color: 'var(--text-primary)'
+                  }}
+                />
+              </div>
+            )}
           </div>
         </div>
 
@@ -128,11 +285,12 @@ export default function WithdrawPage() {
                 <button
                   key={value}
                   onClick={() => handleQuickAmount(value)}
+                  disabled={value > balance}
                   className={`py-3 rounded-xl font-semibold text-sm transition-all ${
                     amount === value.toString()
                       ? 'shadow-lg scale-105'
                       : 'hover:scale-105'
-                  }`}
+                  } ${value > balance ? 'opacity-50 cursor-not-allowed' : ''}`}
                   style={{
                     background: amount === value.toString() 
                       ? 'var(--color-primary)' 
@@ -148,7 +306,7 @@ export default function WithdrawPage() {
             </div>
           </div>
 
-          {/* Fee Calculation */}
+          {/* Amount Summary */}
           {amount && parseFloat(amount) > 0 && (
             <div className="mt-4 p-4 rounded-xl animate-fade-in" style={{ background: 'var(--bg-hover)' }}>
               <div className="flex justify-between text-sm mb-2">
@@ -157,65 +315,29 @@ export default function WithdrawPage() {
                   ${parseFloat(amount).toFixed(2)}
                 </span>
               </div>
-              <div className="flex justify-between text-sm mb-2">
-                <span style={{ color: 'var(--text-secondary)' }}>Transaction Fee (5%):</span>
-                <span className="font-semibold" style={{ color: 'var(--color-danger)' }}>
-                  -${(parseFloat(amount) * 0.05).toFixed(2)}
-                </span>
-              </div>
-              <div className="divider"></div>
               <div className="flex justify-between text-sm">
                 <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
                   You will receive:
                 </span>
                 <span className="font-bold text-lg" style={{ color: 'var(--color-success)' }}>
-                  ${(parseFloat(amount) * 0.95).toFixed(2)}
+                  ${parseFloat(amount).toFixed(2)}
                 </span>
               </div>
             </div>
           )}
         </div>
 
-        {/* Fund Password */}
-        <div className="card">
-          <label className="block font-semibold mb-3 text-sm uppercase tracking-wide" style={{ color: 'var(--text-primary)' }}>
-            Fund Password
-          </label>
-          <div className="relative">
-            <input
-              type={showPassword ? 'text' : 'password'}
-              value={fundPassword}
-              onChange={(e) => setFundPassword(e.target.value)}
-              placeholder="Please enter the fund password"
-              className="w-full px-4 py-4 pr-12 rounded-xl border-2 outline-none transition-all"
-              style={{ 
-                borderColor: fundPassword ? 'var(--color-primary)' : 'var(--border-light)',
-                color: 'var(--text-primary)'
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-xl"
-            >
-              {showPassword ? '🙈' : '👁️'}
-            </button>
-          </div>
-          <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
-            Enter your 6-digit fund password for security verification
-          </p>
-        </div>
-
         {/* Withdraw Button */}
         <button
           onClick={handleWithdraw}
-          className="w-full py-4 rounded-xl font-bold text-lg shadow-xl hover:shadow-2xl hover:scale-105 transition-all"
+          disabled={loading}
+          className="w-full py-4 rounded-xl font-bold text-lg shadow-xl hover:shadow-2xl hover:scale-105 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           style={{ 
             background: 'var(--gradient-primary)',
             color: 'var(--text-white)'
           }}
         >
-          WITHDRAWAL
+          {loading ? 'PROCESSING...' : 'SUBMIT WITHDRAWAL REQUEST'}
         </button>
 
         {/* Important Tips */}
@@ -230,13 +352,13 @@ export default function WithdrawPage() {
                 <li className="flex items-start gap-2">
                   <span style={{ color: 'var(--color-primary)' }}>•</span>
                   <span>
-                    <strong>Processing Time:</strong> Withdrawals are processed within 1-10 minutes
+                    <strong>Admin Approval:</strong> Withdrawals require admin approval before processing
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span style={{ color: 'var(--color-primary)' }}>•</span>
                   <span>
-                    <strong>Transaction Fee:</strong> A 5% transaction fee will be deducted from your withdrawal amount
+                    <strong>Processing Time:</strong> Approved withdrawals are processed within 1-24 hours
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
@@ -248,47 +370,12 @@ export default function WithdrawPage() {
                 <li className="flex items-start gap-2">
                   <span style={{ color: 'var(--color-primary)' }}>•</span>
                   <span>
-                    <strong>Daily Limit:</strong> Maximum $50,000 USDT per day
+                    <strong>Balance Deduction:</strong> Amount will be deducted from your balance after admin approval
                   </span>
                 </li>
               </ul>
             </div>
           </div>
-        </div>
-
-        {/* Customer Service */}
-        <div className="card">
-          <div className="flex items-start gap-3">
-            <HelpCircle className="flex-shrink-0" size={24} style={{ color: 'var(--color-primary)' }} />
-            <div>
-              <h4 className="font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>
-                Need Help?
-              </h4>
-              <p className="text-sm mb-3" style={{ color: 'var(--text-secondary)' }}>
-                If you have any questions or issues with your withdrawal, our customer service team is available 24/7.
-              </p>
-              <button 
-                className="font-semibold text-sm hover:underline"
-                style={{ color: 'var(--color-primary)' }}
-              >
-                Contact Online Customer Service →
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Security Notice */}
-        <div className="rounded-xl p-4" style={{ background: 'var(--bg-hover)' }}>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="text-lg">🔒</span>
-            <h4 className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
-              Security Notice
-            </h4>
-          </div>
-          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            For your security, please ensure you are withdrawing to your own wallet address. 
-            Never share your fund password with anyone. Our team will never ask for your password.
-          </p>
         </div>
       </div>
     </div>

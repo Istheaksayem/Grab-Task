@@ -23,6 +23,16 @@ async function fetchRechargeHistory(userId) {
   return result.data
 }
 
+// Fetch withdrawal history
+async function fetchWithdrawalHistory(userId) {
+  const response = await fetch(`${API_URL}/api/withdrawal/history/${userId}`)
+  if (!response.ok) {
+    throw new Error('Failed to fetch withdrawal history')
+  }
+  const result = await response.json()
+  return result.data
+}
+
 // Update NextAuth session
 async function updateSession() {
   const response = await fetch('/api/auth/update-session', {
@@ -116,6 +126,37 @@ export function usePendingRecharges() {
 
   return {
     recharges,
+    pendingCount,
+    hasPending,
+    isLoading,
+  }
+}
+
+// Hook to check pending withdrawals
+export function usePendingWithdrawals() {
+  const { data: session } = useSession()
+  const queryClient = useQueryClient()
+
+  const { data: withdrawals, isLoading } = useQuery({
+    queryKey: ['withdrawals', session?.user?.id],
+    queryFn: () => fetchWithdrawalHistory(session?.user?.id),
+    enabled: !!session?.user?.id,
+    refetchInterval: 3000, // Check every 3 seconds
+    refetchOnWindowFocus: true,
+    onSuccess: (data) => {
+      // If no pending withdrawals, invalidate user data to refresh balance
+      const hasPending = data?.some(w => w.status === 'pending')
+      if (!hasPending) {
+        queryClient.invalidateQueries(['userData'])
+      }
+    }
+  })
+
+  const pendingCount = withdrawals?.filter(w => w.status === 'pending').length || 0
+  const hasPending = pendingCount > 0
+
+  return {
+    withdrawals,
     pendingCount,
     hasPending,
     isLoading,
