@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { ArrowLeft, HelpCircle, Copy, CheckCircle, Clock, CheckCircle2, XCircle, RefreshCw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import toast from 'react-hot-toast';
 
 export default function RechargePage() {
   const router = useRouter();
@@ -75,20 +76,22 @@ export default function RechargePage() {
 
   const handleRecharge = async () => {
     if (!amount || parseFloat(amount) <= 0) {
-      alert('Please enter a valid amount');
+      toast.error('Please enter a valid amount');
       return;
     }
     if (parseFloat(amount) < 100) {
-      alert('Minimum recharge amount is $100');
+      toast.error('Minimum recharge amount is $100');
       return;
     }
     if (!session?.user) {
-      alert('Please login to continue');
+      toast.error('Please login to continue');
       router.push('/login');
       return;
     }
 
     setLoading(true);
+    const loadingToast = toast.loading('Submitting recharge request...');
+    
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
       const response = await fetch(`${apiUrl}/api/recharge/request`, {
@@ -103,16 +106,22 @@ export default function RechargePage() {
       });
 
       const result = await response.json();
+      toast.dismiss(loadingToast);
+      
       if (result.success) {
-        alert('✅ Recharge request submitted successfully!');
+        toast.success('Recharge request submitted successfully!', {
+          duration: 4000,
+          icon: '✅',
+        });
         setAmount('');
         await fetchRechargeHistory();
-        await refreshBalance(); // Refresh balance immediately
+        await refreshBalance();
       } else {
-        alert(`❌ ${result.message || 'Failed to submit recharge request'}`);
+        toast.error(result.message || 'Failed to submit recharge request');
       }
     } catch (error) {
-      alert('❌ An error occurred. Please try again.');
+      toast.dismiss(loadingToast);
+      toast.error('An error occurred. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -125,6 +134,9 @@ export default function RechargePage() {
   const handleCopyAddress = () => {
     navigator.clipboard.writeText(depositAddress);
     setCopied(true);
+    toast.success('Address copied to clipboard!', {
+      icon: '📋',
+    });
     setTimeout(() => setCopied(false), 2000);
   };
 

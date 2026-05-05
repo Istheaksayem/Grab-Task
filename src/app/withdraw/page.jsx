@@ -5,6 +5,7 @@ import { ArrowLeft, HelpCircle, Wallet, AlertCircle, CheckCircle } from 'lucide-
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { useUserBalance, usePendingWithdrawals } from '@/hooks/useUserBalance';
+import toast from 'react-hot-toast';
 
 export default function WithdrawPage() {
   const router = useRouter();
@@ -27,31 +28,43 @@ export default function WithdrawPage() {
 
   const handleWithdrawAll = () => {
     setAmount(balance.toString());
+    toast.success('Maximum amount selected', {
+      icon: '💰',
+    });
   };
 
   const handleWithdraw = async () => {
     if (!amount || parseFloat(amount) <= 0) {
-      alert('Please enter a valid amount');
+      toast.error('Please enter a valid amount');
       return;
     }
 
     const withdrawAmount = parseFloat(amount);
     
     if (withdrawAmount > balance) {
-      alert(`Insufficient balance. Available: $${balance.toFixed(2)}`);
+      toast.error(`Insufficient balance. Available: $${balance.toFixed(2)}`, {
+        duration: 4000,
+      });
       return;
     }
 
     if (withdrawAmount < 100) {
-      alert('Minimum withdrawal amount is $100');
+      toast.error('Minimum withdrawal amount is $100');
       return;
     }
 
     if (!accountNumber || !accountName) {
-      alert('Please fill in all account details');
+      toast.error('Please fill in all account details');
       return;
     }
 
+    if (withdrawalMethod === 'Bank Transfer' && !bankName) {
+      toast.error('Please enter bank name');
+      return;
+    }
+
+    const loadingToast = toast.loading('Submitting withdrawal request...');
+    
     try {
       setLoading(true);
       
@@ -75,21 +88,31 @@ export default function WithdrawPage() {
       });
 
       const result = await response.json();
+      toast.dismiss(loadingToast);
 
       if (result.success) {
-        alert(`Withdrawal request submitted successfully!\nAmount: $${withdrawAmount.toFixed(2)}\nStatus: Pending approval`);
+        toast.success(
+          `Withdrawal request submitted!\nAmount: $${withdrawAmount.toFixed(2)}\nStatus: Pending approval`,
+          {
+            duration: 5000,
+            icon: '✅',
+            style: {
+              whiteSpace: 'pre-line',
+            },
+          }
+        );
         setAmount('');
         setAccountNumber('');
         setAccountName('');
         setBankName('');
-        // Refresh balance
         refresh();
       } else {
-        alert(result.message || 'Failed to submit withdrawal request');
+        toast.error(result.message || 'Failed to submit withdrawal request');
       }
     } catch (error) {
+      toast.dismiss(loadingToast);
       console.error('Withdrawal error:', error);
-      alert('Failed to submit withdrawal request. Please try again.');
+      toast.error('Failed to submit withdrawal request. Please try again.');
     } finally {
       setLoading(false);
     }
