@@ -92,14 +92,30 @@ const chatHandler = (io) => {
 
         if (isAdmin) {
           // Admin sending to user
+          if (!receiverId) {
+            socket.emit('message_error', {
+              success: false,
+              message: 'Receiver ID required for admin messages',
+            });
+            return;
+          }
           targetReceiverId = receiverId;
           targetRoomId = `user_${receiverId}`;
+          isToSupport = true; // ✅ Admin messages are also support messages
         } else {
           // User sending to support
           targetReceiverId = null;
           targetRoomId = roomId; // User's own room
           isToSupport = true;
         }
+
+        console.log('📤 Creating message:', {
+          from: user.email,
+          to: targetReceiverId || 'support',
+          isAdmin,
+          isToSupport,
+          targetRoom: targetRoomId,
+        });
 
         // Create message in database
         const message = await Message.create({
@@ -125,6 +141,8 @@ const chatHandler = (io) => {
           await message.populate('receiver', 'name email avatar role');
         }
 
+        console.log('✅ Message created in DB:', message._id);
+
         // Emit to sender (confirmation)
         socket.emit('message_sent', {
           success: true,
@@ -134,15 +152,25 @@ const chatHandler = (io) => {
         // Emit to target room
         if (isAdmin) {
           // Admin sending to user - emit to user's room
+          console.log(`📨 Emitting to user room: ${targetRoomId}`);
           io.to(targetRoomId).emit('new_message', message);
+          
+          // Also emit to admin room so other admins can see the conversation
+          io.to('admin_room').emit('admin_message_sent', {
+            ...message.toObject(),
+            userId: receiverId,
+            roomId: targetRoomId,
+          });
           
           // Update message status to delivered if user is online
           if (activeUsers.has(receiverId)) {
             message.status = 'delivered';
             await message.save();
+            console.log('✅ Message marked as delivered');
           }
         } else {
           // User sending to support - emit to admin room
+          console.log('📨 Emitting to admin_room');
           io.to('admin_room').emit('new_support_message', {
             ...message.toObject(),
             userId: user.id,
@@ -150,7 +178,7 @@ const chatHandler = (io) => {
           });
         }
 
-        console.log(`📨 Message sent from ${user.email} to ${targetReceiverId || 'support'}`);
+        console.log(`✅ Message sent from ${user.email} to ${targetReceiverId || 'support'}`);
       } catch (error) {
         console.error('Send message error:', error);
         socket.emit('message_error', {
@@ -225,6 +253,56 @@ const chatHandler = (io) => {
       }
     });
 
+    // Handle mark_all_read (for admin when viewing user's conversation)
+    socket.on('mark_all_read', async (data) => {
+      try {
+        if (!isAdmin) {
+          socket.emit('error', { message: 'Unauthorized' });
+          return;
+        }
+
+        const { userId } = data;
+        
+        // Mark all unread messages from this user as read
+        const result = await Message.updateMany(
+          {
+            sender: userId,
+            receiver: null, // Messages to support
+            status: { $ne: 'read' },
+            isSupport: true,
+          },
+          {
+            $set: {
+              status: 'read',
+              readAt: new Date(),
+            },
+          }
+        );
+
+        console.log(`✅ Marked ${result.modifiedCount} messages as read for user ${userId}`);
+
+        // Notify the user that their messages were read
+        const userSocketId = activeUsers.get(userId);
+        if (userSocketId) {
+          io.to(userSocketId).emit('messages_read_by_admin', {
+            adminId: user.id,
+            adminName: user.name,
+            timestamp: new Date(),
+          });
+        }
+
+        // Confirm to admin
+        socket.emit('mark_all_read_success', {
+          success: true,
+          userId,
+          count: result.modifiedCount,
+        });
+      } catch (error) {
+        console.error('Mark all read error:', error);
+        socket.emit('error', { message: 'Failed to mark messages as read' });
+      }
+    });
+
     // Handle get_users_with_messages (for admin)
     socket.on('get_users_with_messages', async () => {
       try {
@@ -251,25 +329,38 @@ const chatHandler = (io) => {
           { $sort: { lastMessageTime: -1 } }
         ]);
 
-        // Populate user details
+        // Populate user details and filter out admin/support users
         const userIds = usersWithMessages.map(u => u._id);
-        const users = await User.find({ _id: { $in: userIds } })
-          .select('name email avatar status lastSeen');
+        const users = await User.find({ 
+          _id: { $in: userIds },
+          role: 'user' // ✅ Only get users with role 'user', exclude admin/support
+        }).select('name email avatar status lastSeen role');
 
-        const usersData = usersWithMessages.map(msg => {
-          const userInfo = users.find(u => u._id.toString() === msg._id.toString());
-          return {
-            userId: msg._id,
-            userName: userInfo?.name,
-            userEmail: userInfo?.email,
-            userAvatar: userInfo?.avatar,
-            userStatus: userInfo?.status,
-            lastMessage: msg.lastMessage,
-            lastMessageTime: msg.lastMessageTime,
-            unreadCount: msg.unreadCount,
-            isOnline: activeUsers.has(msg._id.toString()),
-          };
-        });
+        // Only include users who are actual users (not admin/support)
+        const usersData = usersWithMessages
+          .map(msg => {
+            const userInfo = users.find(u => u._id.toString() === msg._id.toString());
+            
+            // Skip if user not found or is admin/support
+            if (!userInfo || userInfo.role !== 'user') {
+              return null;
+            }
+            
+            return {
+              userId: msg._id,
+              userName: userInfo.name,
+              userEmail: userInfo.email,
+              userAvatar: userInfo.avatar,
+              userStatus: userInfo.status,
+              lastMessage: msg.lastMessage,
+              lastMessageTime: msg.lastMessageTime,
+              unreadCount: msg.unreadCount,
+              isOnline: activeUsers.has(msg._id.toString()),
+            };
+          })
+          .filter(user => user !== null); // ✅ Remove null entries
+
+        console.log(`📋 Found ${usersData.length} users with messages (admins filtered out)`);
 
         socket.emit('users_with_messages', {
           success: true,

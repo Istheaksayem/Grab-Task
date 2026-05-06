@@ -12,6 +12,8 @@ import {
   RefreshCw,
   MessageSquare,
   Users,
+  Image as ImageIcon,
+  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -27,8 +29,12 @@ export default function LiveSupport() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [imagePreview, setImagePreview] = useState(null);
+  const [uploading, setUploading] = useState(false);
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   // Scroll to bottom
   const scrollToBottom = () => {
@@ -57,8 +63,10 @@ export default function LiveSupport() {
     if (!chatToken) return;
 
     try {
+      console.log('📥 Loading messages for user:', userId);
+      
       const response = await fetch(
-        `${CHAT_SERVER_URL}/api/messages?isSupport=true&limit=100`,
+        `${CHAT_SERVER_URL}/api/messages/support?limit=100`,
         {
           headers: {
             Authorization: `Bearer ${chatToken}`,
@@ -69,14 +77,18 @@ export default function LiveSupport() {
       const result = await response.json();
       
       if (result.success) {
-        // Filter messages for this user
-        const userMessages = result.data.filter(
-          (msg) =>
-            msg.sender._id === userId ||
-            msg.sender === userId ||
-            msg.receiver?._id === userId ||
-            msg.receiver === userId
-        );
+        console.log('📦 Total messages received:', result.data.length);
+        
+        // Filter messages for this specific user
+        const userMessages = result.data.filter((msg) => {
+          const senderId = msg.sender?._id || msg.sender;
+          const receiverId = msg.receiver?._id || msg.receiver;
+          
+          // Show messages where selected user is sender OR receiver
+          return senderId === userId || receiverId === userId;
+        });
+        
+        console.log('✅ Filtered messages for user:', userMessages.length);
         setMessages(userMessages);
       }
     } catch (error) {
@@ -101,24 +113,83 @@ export default function LiveSupport() {
 
     // New support message
     socket.on('new_support_message', (newMessage) => {
-      // Add to users list if not exists
-      const userExists = usersWithMessages.find(
-        (u) => u.userId === newMessage.userId
-      );
-      
-      if (!userExists) {
-        loadUsersWithMessages();
-      }
+      // Update user list with new message
+      setUsersWithMessages((prev) => {
+        const userIndex = prev.findIndex((u) => u.userId === newMessage.userId);
+        
+        if (userIndex === -1) {
+          // User not in list, reload list
+          loadUsersWithMessages();
+          return prev;
+        }
+        
+        // Update existing user
+        const updatedUsers = [...prev];
+        updatedUsers[userIndex] = {
+          ...updatedUsers[userIndex],
+          lastMessage: newMessage.content,
+          lastMessageTime: newMessage.createdAt,
+          unreadCount: selectedUser?.userId === newMessage.userId 
+            ? updatedUsers[userIndex].unreadCount // Don't increment if viewing
+            : (updatedUsers[userIndex].unreadCount || 0) + 1, // Increment if not viewing
+        };
+        
+        // Move to top of list
+        const [updatedUser] = updatedUsers.splice(userIndex, 1);
+        updatedUsers.unshift(updatedUser);
+        
+        return updatedUsers;
+      });
 
       // If this user is selected, add message to chat
       if (selectedUser?.userId === newMessage.userId) {
         setMessages((prev) => [...prev, newMessage]);
+        
+        // Mark as read immediately since admin is viewing
+        if (socket && connected) {
+          socket.emit('mark_read', { messageId: newMessage._id });
+        }
+      } else {
+        // Show notification only if not viewing this user
+        toast.success(`New message from ${newMessage.senderName}`, {
+          icon: '💬',
+        });
       }
+    });
 
-      // Show notification
-      toast.success(`New message from ${newMessage.senderName}`, {
-        icon: '💬',
+    // Admin message sent (from another admin or self)
+    socket.on('admin_message_sent', (data) => {
+      // Update user list with admin's message
+      setUsersWithMessages((prev) => {
+        const userIndex = prev.findIndex((u) => u.userId === data.userId);
+        
+        if (userIndex !== -1) {
+          const updatedUsers = [...prev];
+          updatedUsers[userIndex] = {
+            ...updatedUsers[userIndex],
+            lastMessage: data.content,
+            lastMessageTime: data.createdAt,
+          };
+          
+          // Move to top of list
+          const [updatedUser] = updatedUsers.splice(userIndex, 1);
+          updatedUsers.unshift(updatedUser);
+          
+          return updatedUsers;
+        }
+        
+        return prev;
       });
+      
+      // If this user is selected, add message to chat
+      if (selectedUser?.userId === data.userId) {
+        setMessages((prev) => {
+          // Check if message already exists (avoid duplicates)
+          const exists = prev.some(m => m._id === data._id);
+          if (exists) return prev;
+          return [...prev, data];
+        });
+      }
     });
 
     // Message sent confirmation
@@ -126,12 +197,42 @@ export default function LiveSupport() {
       if (data.success) {
         setMessages((prev) => [...prev, data.message]);
         setMessage('');
+        
+        // Update user list with sent message
+        if (selectedUser) {
+          setUsersWithMessages((prev) => {
+            const userIndex = prev.findIndex((u) => u.userId === selectedUser.userId);
+            
+            if (userIndex !== -1) {
+              const updatedUsers = [...prev];
+              updatedUsers[userIndex] = {
+                ...updatedUsers[userIndex],
+                lastMessage: data.message.content,
+                lastMessageTime: data.message.createdAt,
+              };
+              
+              // Move to top of list
+              const [updatedUser] = updatedUsers.splice(userIndex, 1);
+              updatedUsers.unshift(updatedUser);
+              
+              return updatedUsers;
+            }
+            
+            return prev;
+          });
+        }
       }
     });
 
     // Message error
     socket.on('message_error', (data) => {
-      toast.error(data.message || 'Failed to send message');
+      console.error('❌ Message error:', data);
+      
+      // Handle empty error object
+      const errorMessage = data?.message || 'Failed to send message';
+      
+      toast.error(errorMessage);
+      setUploading(false); // Reset uploading state on error
     });
 
     // Typing indicator
@@ -155,6 +256,7 @@ export default function LiveSupport() {
     return () => {
       socket.off('users_with_messages');
       socket.off('new_support_message');
+      socket.off('admin_message_sent');
       socket.off('message_sent');
       socket.off('message_error');
       socket.off('user_typing');
@@ -176,6 +278,18 @@ export default function LiveSupport() {
     
     // Load messages
     loadUserMessages(user.userId);
+    
+    // Mark all messages from this user as read
+    if (socket && connected) {
+      socket.emit('mark_all_read', { userId: user.userId });
+    }
+    
+    // Update unread count in local state
+    setUsersWithMessages((prev) =>
+      prev.map((u) =>
+        u.userId === user.userId ? { ...u, unreadCount: 0 } : u
+      )
+    );
   };
 
   // Handle typing
@@ -193,21 +307,139 @@ export default function LiveSupport() {
     }, 2000);
   };
 
+  // Handle image selection
+  const handleImageSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please select an image file');
+      return;
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Image size must be less than 5MB');
+      return;
+    }
+
+    setSelectedImage(file);
+    
+    // Create preview
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setImagePreview(reader.result);
+    };
+    reader.onerror = () => {
+      toast.error('Failed to read image file');
+      setSelectedImage(null);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Upload image to ImgBB
+  const uploadImageToImgBB = async (file) => {
+    try {
+      const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY;
+      
+      if (!apiKey) {
+        console.warn('⚠️ ImgBB API key not configured, using base64');
+        return null;
+      }
+
+      const formData = new FormData();
+      formData.append('image', file);
+
+      const response = await fetch(
+        `https://api.imgbb.com/1/upload?key=${apiKey}`,
+        {
+          method: 'POST',
+          body: formData,
+        }
+      );
+
+      if (!response.ok) {
+        console.warn('⚠️ ImgBB upload failed, using base64');
+        return null;
+      }
+
+      const data = await response.json();
+      
+      if (!data.success || !data.data?.url) {
+        console.warn('⚠️ No image URL in response, using base64');
+        return null;
+      }
+
+      console.log('✅ Image uploaded to ImgBB:', data.data.url);
+      return data.data.url;
+    } catch (error) {
+      console.warn('⚠️ ImgBB error, using base64:', error.message);
+      return null;
+    }
+  };
+
   // Send message
-  const handleSendMessage = () => {
-    if (!message.trim() || !socket || !connected || !selectedUser) return;
+  const handleSendMessage = async () => {
+    if ((!message.trim() && !selectedImage) || !socket || !connected || !selectedUser) return;
+
+    let imageUrl = null;
+    let messageType = 'text';
+
+    // If image is selected, try ImgBB first, fallback to base64
+    if (selectedImage) {
+      setUploading(true);
+      try {
+        console.log('📤 Uploading image to ImgBB...');
+        
+        // Try ImgBB upload
+        imageUrl = await uploadImageToImgBB(selectedImage);
+        
+        // If ImgBB fails, use base64
+        if (!imageUrl && imagePreview) {
+          console.log('📤 Using base64 image');
+          imageUrl = imagePreview;
+        }
+        
+        messageType = 'image';
+        console.log('✅ Image ready to send');
+      } catch (error) {
+        console.error('❌ Image processing error:', error);
+        // Fallback to base64
+        if (imagePreview) {
+          console.log('📤 Fallback to base64');
+          imageUrl = imagePreview;
+          messageType = 'image';
+        } else {
+          toast.error('Failed to process image. Please try again.');
+          setUploading(false);
+          return;
+        }
+      }
+      setUploading(false);
+    }
 
     socket.emit('send_message', {
-      content: message.trim(),
+      content: message.trim() || (imageUrl ? 'Sent an image' : ''),
       receiverId: selectedUser.userId,
-      type: 'text',
+      type: messageType,
+      imageUrl,
+      fileName: selectedImage?.name,
     });
+
+    // Clear input and image
+    setMessage('');
+    setSelectedImage(null);
+    setImagePreview(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
 
     socket.emit('typing_stop', { receiverId: selectedUser.userId });
   };
 
   // Handle Enter key
-  const handleKeyPress = (e) => {
+  const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSendMessage();
@@ -391,8 +623,10 @@ export default function LiveSupport() {
                             key={msg._id}
                             className={`flex ${
                               isOwnMessage ? 'justify-end' : 'justify-start'
+                              
                             }`}
                           >
+                          
                             <div
                               className={`max-w-md ${
                                 isOwnMessage
@@ -469,7 +703,47 @@ export default function LiveSupport() {
 
                 {/* Message Input */}
                 <div className="p-4 border-t border-gray-200 bg-white">
+                  {/* Image Preview */}
+                  {imagePreview && (
+                    <div className="mb-2 relative inline-block">
+                      <img
+                        src={imagePreview}
+                        alt="Preview"
+                        className="h-20 rounded-lg border border-gray-300"
+                      />
+                      <button
+                        onClick={() => {
+                          setSelectedImage(null);
+                          setImagePreview(null);
+                          if (fileInputRef.current) {
+                            fileInputRef.current.value = '';
+                          }
+                        }}
+                        className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 hover:bg-red-600"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  )}
+                  
                   <div className="flex gap-2">
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      onChange={handleImageSelect}
+                      accept="image/*"
+                      className="hidden"
+                    />
+                    
+                    <button
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={!connected || uploading}
+                      className="p-2 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50"
+                      title="Upload image"
+                    >
+                      <ImageIcon size={20} className="text-gray-600" />
+                    </button>
+                    
                     <input
                       type="text"
                       value={message}
@@ -477,20 +751,26 @@ export default function LiveSupport() {
                         setMessage(e.target.value);
                         handleTyping();
                       }}
-                      onKeyPress={handleKeyPress}
+                      onKeyDown={handleKeyDown}
                       placeholder={
                         connected ? 'Type your message...' : 'Connecting...'
                       }
-                      disabled={!connected}
+                      disabled={!connected || uploading}
                       className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100"
                     />
                     <button
                       onClick={handleSendMessage}
-                      disabled={!message.trim() || !connected}
+                      disabled={(!message.trim() && !selectedImage) || !connected || uploading}
                       className="btn btn-gradient-primary flex items-center gap-2 disabled:opacity-50"
                     >
-                      <Send size={18} />
-                      Send
+                      {uploading ? (
+                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
+                      ) : (
+                        <>
+                          <Send size={18} />
+                          Send
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>

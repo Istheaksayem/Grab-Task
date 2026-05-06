@@ -61,16 +61,27 @@ router.get('/support', async (req, res) => {
   try {
     const { limit = 50, skip = 0 } = req.query;
     const userId = req.user.id;
+    const userRole = req.user.role;
 
-    const query = {
-      isSupport: true,
-      $or: [
-        { sender: userId },
-        { receiver: userId },
-        { receiver: null }, // Messages to support
-      ],
-      deletedBy: { $ne: userId },
-    };
+    let query;
+
+    // If user is admin/support, they can see all support messages
+    if (userRole === 'admin' || userRole === 'support') {
+      query = {
+        isSupport: true,
+        deletedBy: { $ne: userId },
+      };
+    } else {
+      // Regular users can only see their own messages
+      query = {
+        isSupport: true,
+        $or: [
+          { sender: userId },
+          { receiver: userId },
+        ],
+        deletedBy: { $ne: userId },
+      };
+    }
 
     const messages = await Message.find(query)
       .sort({ createdAt: -1 })

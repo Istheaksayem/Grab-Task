@@ -44,7 +44,7 @@ export default function ServicePage() {
 
   // Load chat history
   useEffect(() => {
-    if (!chatToken) return;
+    if (!chatToken || !session?.user?.id) return;
 
     const loadMessages = async () => {
       try {
@@ -57,7 +57,10 @@ export default function ServicePage() {
         const result = await response.json();
         
         if (result.success) {
+          // Backend already filters messages by user ID
+          // No need for additional filtering here
           setMessages(result.data);
+          console.log(`✅ Loaded ${result.data.length} messages for user ${session.user.email}`);
         }
       } catch (error) {
         console.error('Failed to load messages:', error);
@@ -68,7 +71,7 @@ export default function ServicePage() {
     };
 
     loadMessages();
-  }, [chatToken]);
+  }, [chatToken, session]);
 
   // Socket event listeners
   useEffect(() => {
@@ -86,27 +89,45 @@ export default function ServicePage() {
 
     // New message from admin
     socket.on('new_message', (newMessage) => {
+      if (!newMessage) return;
+      
+      console.log('📨 New message received:', newMessage);
+      
+      // Socket.IO room system ensures message is for current user
+      // No need for additional filtering
       setMessages((prev) => [...prev, newMessage]);
       
-      // Mark as read
-      if (newMessage.sender._id !== session?.user?.id) {
+      // Mark as read if message is from someone else
+      const senderId = newMessage.sender?._id || newMessage.sender;
+      const currentUserId = session?.user?.id;
+      
+      if (senderId !== currentUserId && newMessage._id) {
         socket.emit('mark_read', { messageId: newMessage._id });
       }
     });
 
     // Message sent confirmation
     socket.on('message_sent', (data) => {
-      if (data.success) {
+      if (data.success && data.message) {
+        // Message always belongs to current user (they just sent it)
+        // No need to check sender ID
         setMessages((prev) => [...prev, data.message]);
         setMessage('');
         setSelectedImage(null);
         setImagePreview(null);
+        console.log('✅ Message sent successfully');
       }
     });
 
     // Message error
     socket.on('message_error', (data) => {
-      toast.error(data.message || 'Failed to send message');
+      console.error('❌ Message error:', data);
+      
+      // Handle empty error object
+      const errorMessage = data?.message || 'Failed to send message';
+      
+      toast.error(errorMessage);
+      setUploading(false); // Reset uploading state on error
     });
 
     // Admin joined
@@ -134,6 +155,22 @@ export default function ServicePage() {
       setAdminOnline(data.adminOnline);
     });
 
+    // Messages read by admin
+    socket.on('messages_read_by_admin', (data) => {
+      console.log('✅ Admin read your messages:', data);
+      
+      // Update all messages to 'read' status
+      setMessages((prev) =>
+        prev.map((msg) => {
+          const isOwnMessage = msg.sender._id === session?.user?.id || msg.sender === session?.user?.id;
+          if (isOwnMessage && msg.status !== 'read') {
+            return { ...msg, status: 'read', readAt: data.timestamp };
+          }
+          return msg;
+        })
+      );
+    });
+
     return () => {
       socket.off('admin_status');
       socket.off('new_message');
@@ -143,6 +180,7 @@ export default function ServicePage() {
       socket.off('user_typing');
       socket.off('user_stopped_typing');
       socket.off('online_status');
+      socket.off('messages_read_by_admin');
     };
   }, [socket, session]);
 
@@ -182,28 +220,113 @@ export default function ServicePage() {
 
     setSelectedImage(file);
     
-    // Create preview
+    // Create preview using FileReader
     const reader = new FileReader();
     reader.onloadend = () => {
       setImagePreview(reader.result);
+      console.log('✅ Image preview created');
+    };
+    reader.onerror = () => {
+      toast.error('Failed to read image file');
+      setSelectedImage(null);
     };
     reader.readAsDataURL(file);
   };
 
+  // Upload image to ImgBB
+  const uploadImageToImgBB = async (file) => {
+    try {
+      const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY;
+      
+      if (!apiKey) {
+        console.warn('⚠️ ImgBB API key not configured, using base64');
+        return null;
+      }
+
+      const formData = new FormData();
+      formData.append('image', file);
+
+      const response = await fetch(
+        `https://api.imgbb.com/1/upload?key=${apiKey}`,
+        {
+          method: 'POST',
+          body: formData,
+        }
+      );
+
+      if (!response.ok) {
+        console.warn('⚠️ ImgBB upload failed, using base64');
+        return null;
+      }
+
+      const data = await response.json();
+      
+      if (!data.success || !data.data?.url) {
+        console.warn('⚠️ No image URL in response, using base64');
+        return null;
+      }
+
+      console.log('✅ Image uploaded to ImgBB:', data.data.url);
+      return data.data.url;
+    } catch (error) {
+      console.warn('⚠️ ImgBB error, using base64:', error.message);
+      return null;
+    }
+  };
+
   // Send message
   const handleSendMessage = async () => {
-    if ((!message.trim() && !selectedImage) || !socket || !connected) return;
+    if ((!message.trim() && !selectedImage) || !socket || !connected) {
+      console.warn('⚠️ Cannot send message:', {
+        hasMessage: !!message.trim(),
+        hasImage: !!selectedImage,
+        hasSocket: !!socket,
+        connected,
+      });
+      return;
+    }
 
     let imageUrl = null;
     let messageType = 'text';
 
-    // If image is selected, use the base64 preview as the image URL
-    if (selectedImage && imagePreview) {
+    // If image is selected, try ImgBB first, fallback to base64
+    if (selectedImage) {
       setUploading(true);
-      imageUrl = imagePreview; // Use base64 data URL directly
-      messageType = 'image';
+      try {
+        console.log('📤 Uploading image to ImgBB...');
+        
+        // Try ImgBB upload
+        imageUrl = await uploadImageToImgBB(selectedImage);
+        
+        // If ImgBB fails, use base64
+        if (!imageUrl && imagePreview) {
+          console.log('📤 Using base64 image');
+          imageUrl = imagePreview;
+        }
+        
+        messageType = 'image';
+        console.log('✅ Image ready to send');
+      } catch (error) {
+        console.error('❌ Image processing error:', error);
+        // Fallback to base64
+        if (imagePreview) {
+          console.log('📤 Fallback to base64');
+          imageUrl = imagePreview;
+          messageType = 'image';
+        } else {
+          toast.error('Failed to process image. Please try again.');
+          setUploading(false);
+          return;
+        }
+      }
       setUploading(false);
     }
+
+    console.log('📤 Sending message:', {
+      content: message.trim() || (imageUrl ? 'Sent an image' : ''),
+      type: messageType,
+      hasImage: !!imageUrl,
+    });
 
     // Send message via socket
     socket.emit('send_message', {
@@ -218,7 +341,7 @@ export default function ServicePage() {
   };
 
   // Handle Enter key
-  const handleKeyPress = (e) => {
+  const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSendMessage();
@@ -472,7 +595,7 @@ export default function ServicePage() {
                   setMessage(e.target.value);
                   handleTyping();
                 }}
-                onKeyPress={handleKeyPress}
+                onKeyDown={handleKeyDown}
                 placeholder={connected ? 'Type your message...' : 'Connecting...'}
                 disabled={!connected || uploading}
                 className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100"
