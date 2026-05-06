@@ -13,6 +13,8 @@ export const authOptions = {
         try {
           const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
           
+          console.log('🔐 Attempting authentication with backend:', apiUrl);
+          
           // Call backend API for authentication
           const response = await fetch(`${apiUrl}/api/auth/login`, {
             method: 'POST',
@@ -25,9 +27,17 @@ export const authOptions = {
             }),
           });
 
+          // Check if response is JSON
+          const contentType = response.headers.get('content-type');
+          if (!contentType || !contentType.includes('application/json')) {
+            console.error('❌ Backend returned non-JSON response. Is the backend server running?');
+            throw new Error('Backend server is not responding correctly. Please ensure it is running on port 5000.');
+          }
+
           const result = await response.json();
 
           if (response.ok && result.success) {
+            console.log('✅ Authentication successful');
             // Return user object
             return {
               id: result.data.id,
@@ -39,10 +49,15 @@ export const authOptions = {
             };
           }
 
+          console.error('❌ Authentication failed:', result.message);
           // Return null if authentication failed
           return null;
         } catch (error) {
-          console.error('Authentication error:', error);
+          console.error('❌ Authentication error:', error.message);
+          // Check if it's a connection error
+          if (error.message.includes('fetch failed') || error.message.includes('ECONNREFUSED')) {
+            console.error('💡 Backend server is not running. Please start it with: cd backend && npm start');
+          }
           return null;
         }
       },

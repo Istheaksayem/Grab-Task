@@ -1,44 +1,55 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { TrendingUp, TrendingDown } from 'lucide-react';
 
 export default function AutoScrollList() {
   const [activeTab, setActiveTab] = useState('withdrawal');
+  const [withdrawalData, setWithdrawalData] = useState([]);
+  const [rechargeData, setRechargeData] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  // Dummy data for withdrawal
-  const withdrawalData = [
-    { id: 1, userId: '1234', amount: '500.00', type: 'withdrawal' },
-    { id: 2, userId: '5678', amount: '1,200.00', type: 'withdrawal' },
-    { id: 3, userId: '9012', amount: '750.00', type: 'withdrawal' },
-    { id: 4, userId: '3456', amount: '2,000.00', type: 'withdrawal' },
-    { id: 5, userId: '7890', amount: '450.00', type: 'withdrawal' },
-    { id: 6, userId: '2345', amount: '1,500.00', type: 'withdrawal' },
-    { id: 7, userId: '6789', amount: '890.00', type: 'withdrawal' },
-    { id: 8, userId: '0123', amount: '3,200.00', type: 'withdrawal' },
-    { id: 9, userId: '4567', amount: '650.00', type: 'withdrawal' },
-    { id: 10, userId: '8901', amount: '1,100.00', type: 'withdrawal' },
-  ];
+  useEffect(() => {
+    fetchData();
+    // Refresh data every 30 seconds
+    const interval = setInterval(fetchData, 30000);
+    return () => clearInterval(interval);
+  }, []);
 
-  // Dummy data for recharge
-  const rechargeData = [
-    { id: 1, userId: '2468', amount: '800.00', type: 'recharge' },
-    { id: 2, userId: '1357', amount: '1,500.00', type: 'recharge' },
-    { id: 3, userId: '9753', amount: '600.00', type: 'recharge' },
-    { id: 4, userId: '8642', amount: '2,500.00', type: 'recharge' },
-    { id: 5, userId: '7531', amount: '950.00', type: 'recharge' },
-    { id: 6, userId: '6420', amount: '1,800.00', type: 'recharge' },
-    { id: 7, userId: '5319', amount: '720.00', type: 'recharge' },
-    { id: 8, userId: '4208', amount: '3,000.00', type: 'recharge' },
-    { id: 9, userId: '3197', amount: '1,250.00', type: 'recharge' },
-    { id: 10, userId: '2086', amount: '890.00', type: 'recharge' },
-  ];
+  const fetchData = async () => {
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+      
+      // Fetch approved withdrawals and recharges in parallel
+      const [withdrawalsRes, rechargesRes] = await Promise.all([
+        fetch(`${apiUrl}/api/admin/withdrawals?status=approved`),
+        fetch(`${apiUrl}/api/admin/recharges?status=approved`)
+      ]);
+
+      const withdrawalsResult = await withdrawalsRes.json();
+      const rechargesResult = await rechargesRes.json();
+
+      if (withdrawalsResult.success) {
+        // Get latest 20 approved withdrawals
+        setWithdrawalData(withdrawalsResult.data.slice(0, 20));
+      }
+
+      if (rechargesResult.success) {
+        // Get latest 20 approved recharges
+        setRechargeData(rechargesResult.data.slice(0, 20));
+      }
+    } catch (error) {
+      console.error('Failed to fetch data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const currentData = activeTab === 'withdrawal' ? withdrawalData : rechargeData;
   
   // Duplicate data for seamless infinite scroll
-  const duplicatedData = [...currentData, ...currentData];
+  const duplicatedData = currentData.length > 0 ? [...currentData, ...currentData] : [];
 
   // Generate random avatar color
   const getAvatarColor = (userId) => {
@@ -50,9 +61,30 @@ export default function AutoScrollList() {
       'from-indigo-500 to-purple-500',
       'from-cyan-500 to-blue-500',
     ];
-    const index = parseInt(userId) % colors.length;
+    const index = parseInt(userId?.toString() || '0') % colors.length;
     return colors[index];
   };
+
+  // Mask user email for privacy
+  const maskEmail = (email) => {
+    if (!email) return '****';
+    const [username, domain] = email.split('@');
+    if (username.length <= 2) return '****@' + domain;
+    return username.slice(0, 2) + '****@' + domain;
+  };
+
+  if (loading) {
+    return (
+      <div className="card">
+        <div className="flex items-center justify-center py-12">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-700 mx-auto"></div>
+            <p className="mt-4 text-gray-600">Loading transactions...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="card">
@@ -71,7 +103,7 @@ export default function AutoScrollList() {
         >
           <div className="flex items-center justify-center gap-2">
             <TrendingDown size={18} />
-            Withdrawal List
+            Withdrawal List ({withdrawalData.length})
           </div>
         </button>
         <button
@@ -87,89 +119,108 @@ export default function AutoScrollList() {
         >
           <div className="flex items-center justify-center gap-2">
             <TrendingUp size={18} />
-            Recharge List
+            Recharge List ({rechargeData.length})
           </div>
         </button>
       </div>
 
       {/* Auto-scrolling List Container */}
-      <div className="relative h-80 overflow-hidden rounded-xl bg-gray-50">
-        <motion.div
-          key={activeTab} // Add key to reset animation on tab change
-          animate={{
-            y: [0, -1000],
-          }}
-          transition={{
-            duration: 20,
-            repeat: Infinity,
-            ease: 'linear',
-            repeatType: 'loop',
-          }}
-          className="space-y-3 p-4"
-          onMouseEnter={(e) => e.currentTarget.style.animationPlayState = 'paused'}
-          onMouseLeave={(e) => e.currentTarget.style.animationPlayState = 'running'}
-        >
-          {duplicatedData.map((item, index) => (
-            <div
-              key={`${item.id}-${index}`}
-              className="flex items-center gap-3 p-3 bg-white rounded-lg shadow-sm hover:shadow-md transition-all"
-            >
-              {/* Avatar */}
+      {duplicatedData.length === 0 ? (
+        <div className="text-center py-12 bg-gray-50 rounded-xl">
+          <p className="text-gray-500">
+            No {activeTab === 'withdrawal' ? 'withdrawal' : 'recharge'} records yet
+          </p>
+          <p className="text-sm text-gray-400 mt-2">
+            Approved transactions will appear here
+          </p>
+        </div>
+      ) : (
+        <div className="relative h-80 overflow-hidden rounded-xl bg-gray-50">
+          <motion.div
+            key={activeTab} // Add key to reset animation on tab change
+            animate={{
+              y: [0, -1000],
+            }}
+            transition={{
+              duration: 20,
+              repeat: Infinity,
+              ease: 'linear',
+              repeatType: 'loop',
+            }}
+            className="space-y-3 p-4"
+            onMouseEnter={(e) => e.currentTarget.style.animationPlayState = 'paused'}
+            onMouseLeave={(e) => e.currentTarget.style.animationPlayState = 'running'}
+          >
+            {duplicatedData.map((item, index) => (
               <div
-                className={`w-12 h-12 rounded-full bg-gradient-to-br ${getAvatarColor(
-                  item.userId
-                )} flex items-center justify-center text-white font-bold flex-shrink-0`}
+                key={`${item._id}-${index}`}
+                className="flex items-center gap-3 p-3 bg-white rounded-lg shadow-sm hover:shadow-md transition-all"
               >
-                {item.userId.slice(0, 2)}
-              </div>
-
-              {/* Content */}
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-gray-900 truncate">
-                  Congratulations ****{item.userId}
-                </p>
-                <p
-                  className="text-xs mt-1"
-                  style={{
-                    color:
-                      activeTab === 'withdrawal'
-                        ? 'var(--color-withdraw)'
-                        : 'var(--color-recharge)',
-                  }}
+                {/* Avatar */}
+                <div
+                  className={`w-12 h-12 rounded-full bg-gradient-to-br ${getAvatarColor(
+                    item.userId
+                  )} flex items-center justify-center text-white font-bold flex-shrink-0`}
                 >
-                  {activeTab === 'withdrawal' ? 'Withdrawal' : 'Recharge'} of ${item.amount} USDT
-                  successful
-                </p>
-              </div>
+                  {item.userName?.slice(0, 2).toUpperCase() || item.userEmail?.slice(0, 2).toUpperCase() || 'U'}
+                </div>
 
-              {/* Success Badge */}
-              <div className="flex-shrink-0">
-                <span className="badge badge-status-success text-xs">✓ Success</span>
-              </div>
-            </div>
-          ))}
-        </motion.div>
+                {/* Content */}
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-gray-900 truncate">
+                    Congratulations {maskEmail(item.userEmail)}
+                  </p>
+                  <p
+                    className="text-xs mt-1"
+                    style={{
+                      color:
+                        activeTab === 'withdrawal'
+                          ? 'var(--color-withdraw)'
+                          : 'var(--color-recharge)',
+                    }}
+                  >
+                    {activeTab === 'withdrawal' ? 'Withdrawal' : 'Recharge'} of ${item.amount.toFixed(2)} USDT
+                    successful
+                  </p>
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    {new Date(item.approvedAt || item.requestedAt).toLocaleDateString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
+                  </p>
+                </div>
 
-        {/* Gradient Overlays for smooth fade effect */}
-        <div
-          className="absolute top-0 left-0 right-0 h-16 pointer-events-none"
-          style={{
-            background: 'linear-gradient(to bottom, rgb(249, 250, 251), transparent)',
-          }}
-        ></div>
-        <div
-          className="absolute bottom-0 left-0 right-0 h-16 pointer-events-none"
-          style={{
-            background: 'linear-gradient(to top, rgb(249, 250, 251), transparent)',
-          }}
-        ></div>
-      </div>
+                {/* Success Badge */}
+                <div className="flex-shrink-0">
+                  <span className="badge badge-status-success text-xs">✓ Success</span>
+                </div>
+              </div>
+            ))}
+          </motion.div>
+
+          {/* Gradient Overlays for smooth fade effect */}
+          <div
+            className="absolute top-0 left-0 right-0 h-16 pointer-events-none"
+            style={{
+              background: 'linear-gradient(to bottom, rgb(249, 250, 251), transparent)',
+            }}
+          ></div>
+          <div
+            className="absolute bottom-0 left-0 right-0 h-16 pointer-events-none"
+            style={{
+              background: 'linear-gradient(to top, rgb(249, 250, 251), transparent)',
+            }}
+          ></div>
+        </div>
+      )}
 
       {/* Info Text */}
       <div className="mt-4 text-center">
         <p className="text-xs text-gray-500">
           🎉 Real-time {activeTab === 'withdrawal' ? 'withdrawal' : 'recharge'} updates • Hover to
-          pause
+          pause • Auto-refresh every 30s
         </p>
       </div>
     </div>

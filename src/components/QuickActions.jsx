@@ -43,7 +43,7 @@ export default function QuickActions() {
     {
       name: 'Withdrawal Record',
       icon: FileText,
-      href: '/records',
+      href: '/withdrawal-record',
       bgColor: 'bg-red-100',
       iconColor: 'text-red-600',
     },
