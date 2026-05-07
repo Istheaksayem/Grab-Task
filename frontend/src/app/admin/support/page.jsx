@@ -226,12 +226,19 @@ export default function LiveSupport() {
 
     // Message error
     socket.on('message_error', (data) => {
-      console.error('❌ Message error:', data);
+      // Only log if there's actual error data
+      if (data && Object.keys(data).length > 0) {
+        console.error('❌ Message error:', data);
+      }
       
       // Handle empty error object
       const errorMessage = data?.message || 'Failed to send message';
       
-      toast.error(errorMessage);
+      // Only show toast if there's a real error message
+      if (data?.message) {
+        toast.error(errorMessage);
+      }
+      
       setUploading(false); // Reset uploading state on error
     });
 
