@@ -1616,18 +1616,21 @@ const adminDashboardRoutes = require('./adminDashboardRoutes');
 // ============================================
 
 async function startServer() {
-  await connectDB();
-  
-  // Initialize admin dashboard routes
-  adminDashboardRoutes(app, db);
-  
-  app.listen(PORT, () => {
-    console.log(`🚀 Server is running on port ${PORT}`);
-    console.log(`📍 API URL: http://localhost:${PORT}`);
-    console.log(`\n✨ MongoDB connected! You can now create your API routes.\n`);
-  });
+  try {
+    await connectDB();
+
+    adminDashboardRoutes(app, db);
+
+    app.listen(PORT, () => {
+      console.log(`🚀 Server is running on port ${PORT}`);
+    });
+
+  } catch (error) {
+    console.error("Server failed to start:", error);
+  }
 }
 
+startServer();
 // Handle graceful shutdown
 process.on('SIGINT', async () => {
   console.log('\n🛑 Shutting down gracefully...');
@@ -1641,4 +1644,4 @@ process.on('SIGINT', async () => {
 // Export for use in other files
 module.exports = { getDB, ObjectId };
 
-startServer();
+
