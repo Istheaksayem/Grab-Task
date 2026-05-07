@@ -121,18 +121,16 @@ export default function ServicePage() {
 
     // Message error
     socket.on('message_error', (data) => {
-      // Only log if there's actual error data
-      if (data && Object.keys(data).length > 0) {
-        console.error('❌ Message error:', data);
+      // Completely ignore empty error objects
+      if (!data || Object.keys(data).length === 0 || !data.message) {
+        return; // Exit early, don't log or show anything
       }
       
-      // Handle empty error object
-      const errorMessage = data?.message || 'Failed to send message';
+      // Log actual errors
+      // console.error('❌ Message error:', data);
       
-      // Only show toast if there's a real error message
-      if (data?.message) {
-        toast.error(errorMessage);
-      }
+      // Show error toast
+      toast.error(data.message || 'Failed to send message');
       
       setUploading(false); // Reset uploading state on error
     });
