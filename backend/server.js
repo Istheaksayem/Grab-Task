@@ -9,7 +9,7 @@ const PORT = process.env.PORT || 5000;
 
 // Middleware
 app.use(cors({
-  origin: 'https://grap-frontend-ten.vercel.app', // Frontend URL
+  origin: ['https://grap-frontend-ten.vercel.app',"http://localhost:3000"], // Frontend URL
   credentials: true,
 }));
 app.use(express.json());

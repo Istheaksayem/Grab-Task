@@ -26,14 +26,7 @@ export default function RechargePage() {
     }
   }, [session]);
 
-  // Auto-refresh balance every 10 seconds
-  useEffect(() => {
-    const interval = setInterval(async () => {
-      await refreshBalance();
-    }, 10000); // 10 seconds
-
-    return () => clearInterval(interval);
-  }, []);
+  // Auto-refresh removed - user can manually refresh using the button
 
   const refreshBalance = async () => {
     try {

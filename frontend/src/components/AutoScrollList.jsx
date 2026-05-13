@@ -20,7 +20,7 @@ export default function AutoScrollList() {
   const fetchData = async () => {
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-      
+
       // Fetch recent approved transactions from public endpoint
       const response = await fetch(`${apiUrl}/api/public/recent-transactions?limit=20`).catch(err => {
         console.error('Failed to fetch transactions:', err);
@@ -33,7 +33,7 @@ export default function AutoScrollList() {
         // Separate withdrawals and recharges
         const withdrawals = result.data.filter(t => t.type === 'withdrawal');
         const recharges = result.data.filter(t => t.type === 'recharge');
-        
+
         setWithdrawalData(withdrawals);
         setRechargeData(recharges);
       }
@@ -48,7 +48,7 @@ export default function AutoScrollList() {
   };
 
   const currentData = activeTab === 'withdrawal' ? withdrawalData : rechargeData;
-  
+
   // Duplicate data for seamless infinite scroll
   const duplicatedData = currentData.length > 0 ? [...currentData, ...currentData] : [];
 
@@ -93,11 +93,10 @@ export default function AutoScrollList() {
       <div className="flex gap-2 mb-4">
         <button
           onClick={() => setActiveTab('withdrawal')}
-          className={`flex-1 py-3 px-4 rounded-lg font-semibold text-sm transition-all ${
-            activeTab === 'withdrawal'
+          className={`flex-1 py-3 px-4 rounded-lg font-semibold text-sm transition-all ${activeTab === 'withdrawal'
               ? 'text-white shadow-md'
               : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-          }`}
+            }`}
           style={{
             background: activeTab === 'withdrawal' ? 'var(--gradient-withdraw)' : undefined,
           }}
@@ -109,11 +108,10 @@ export default function AutoScrollList() {
         </button>
         <button
           onClick={() => setActiveTab('recharge')}
-          className={`flex-1 py-3 px-4 rounded-lg font-semibold text-sm transition-all ${
-            activeTab === 'recharge'
+          className={`flex-1 py-3 px-4 rounded-lg font-semibold text-sm transition-all ${activeTab === 'recharge'
               ? 'text-white shadow-md'
               : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-          }`}
+            }`}
           style={{
             background: activeTab === 'recharge' ? 'var(--gradient-recharge)' : undefined,
           }}
