@@ -92,39 +92,66 @@ export default function GrabPage() {
 
   if (status === 'loading') {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-main)' }}>
+      <div style={{ 
+        minHeight: '100vh', 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'center', 
+        background: 'var(--bg-main)' 
+      }}>
         <div className="spinner"></div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen pb-24" style={{ background: 'var(--bg-main)' }}>
+    <div style={{ minHeight: '100vh', paddingBottom: '6rem', background: 'var(--bg-main)' }}>
       {/* Page Header */}
-      <div className="sticky top-0 z-20" style={{ background: 'var(--bg-card)', boxShadow: 'var(--shadow-sm)' }}>
-        <div className="px-4 py-4">
-          <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
-            Grab
+      <div style={{ 
+        position: 'sticky', 
+        top: 0, 
+        zIndex: 20, 
+        background: 'var(--bg-card)', 
+        boxShadow: 'var(--shadow-sm)' 
+      }}>
+        <div style={{ padding: 'var(--spacing-lg)' }}>
+          <h1 style={{ 
+            fontSize: '1.5rem', 
+            fontWeight: 700, 
+            color: 'var(--text-primary)', 
+            margin: 0 
+          }}>
+            Menu
           </h1>
           {session && userVIPLevel && (
-            <div className="flex items-center gap-2 mt-2">
-              <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+            <div style={{ 
+              display: 'flex', 
+              alignItems: 'center', 
+              gap: 'var(--spacing-sm)', 
+              marginTop: 'var(--spacing-sm)' 
+            }}>
+              <span style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
                 Your Level:
               </span>
-              <span
-                className="badge"
-                style={{
-                  background: 'var(--color-warning)',
-                  color: 'var(--text-primary)',
-                  fontSize: '0.75rem',
-                  fontWeight: '600',
-                  padding: '0.25rem 0.75rem',
-                  borderRadius: 'var(--radius-sm)',
-                }}
-              >
+              <span style={{
+                background: userVIPLevel === 'VIP 1' 
+                  ? 'var(--color-warning)' 
+                  : userVIPLevel === 'VIP 2' 
+                  ? 'var(--color-secondary)' 
+                  : 'var(--color-primary)',
+                color: 'var(--text-white)',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                padding: '0.25rem 0.75rem',
+                borderRadius: 'var(--radius-full)',
+              }}>
                 {userVIPLevel}
               </span>
-              <span className="text-sm font-semibold" style={{ color: 'var(--color-success)' }}>
+              <span style={{ 
+                fontSize: '0.875rem', 
+                fontWeight: 600, 
+                color: 'var(--color-success)' 
+              }}>
                 ${userBalance.toFixed(2)}
               </span>
             </div>
@@ -132,15 +159,28 @@ export default function GrabPage() {
         </div>
 
         {/* VIP Filter Tabs */}
-        <div className="flex gap-2 px-4 pb-4 overflow-x-auto">
+        <div style={{ 
+          display: 'flex', 
+          gap: 'var(--spacing-sm)', 
+          padding: '0 var(--spacing-lg) var(--spacing-lg)', 
+          overflowX: 'auto',
+          background: 'var(--text-primary)'
+        }}>
           {vipLevels.map((level) => (
             <button
               key={level}
               onClick={() => setSelectedVIP(level)}
-              className="px-6 py-2 rounded-lg font-semibold text-sm whitespace-nowrap transition-all"
               style={{
-                background: selectedVIP === level ? 'var(--color-primary)' : 'var(--bg-hover)',
-                color: selectedVIP === level ? 'var(--text-white)' : 'var(--text-secondary)',
+                padding: 'var(--spacing-sm) var(--spacing-lg)',
+                borderRadius: 'var(--radius-md)',
+                fontWeight: 600,
+                fontSize: '0.875rem',
+                whiteSpace: 'nowrap',
+                transition: 'all 0.2s ease',
+                border: 'none',
+                cursor: 'pointer',
+                background: selectedVIP === level ? 'var(--bg-card)' : 'transparent',
+                color: selectedVIP === level ? 'var(--text-primary)' : 'var(--text-muted)',
               }}
             >
               {level}
@@ -150,103 +190,146 @@ export default function GrabPage() {
       </div>
 
       {/* Platform Cards */}
-      <div className="max-w-screen-xl mx-auto px-4 py-4 space-y-4">
+      <div style={{ 
+        maxWidth: '1200px', 
+        margin: '0 auto', 
+        padding: 'var(--spacing-md)', 
+        display: 'flex', 
+        flexDirection: 'column', 
+        gap: 'var(--spacing-md)' 
+      }}>
         {filteredPlatforms.map((platform) => {
           const isAccessible = canAccessPlatform(platform)
           const isLocked = !isAccessible && session
+
+          // Determine VIP badge color
+          const getVIPBadgeColor = (vipLevel) => {
+            if (vipLevel === 'VIP 1') return 'var(--color-warning)' // Gold/Yellow
+            if (vipLevel === 'VIP 2') return 'var(--color-secondary)' // Blue
+            if (vipLevel === 'VIP 3') return 'var(--color-primary)' // Purple
+            return 'var(--color-warning)'
+          }
 
           return (
             <div
               key={platform.id}
               onClick={() => handlePlatformClick(platform)}
-              className="card cursor-pointer relative overflow-hidden"
               style={{
                 background: 'var(--bg-card)',
                 borderRadius: 'var(--radius-lg)',
-                padding: 'var(--spacing-md)',
+                padding: 'var(--spacing-lg)',
                 boxShadow: 'var(--shadow-sm)',
                 border: isAccessible 
                   ? '2px solid var(--color-success)' 
                   : '1px solid var(--border-light)',
                 opacity: isLocked ? 0.6 : 1,
                 transition: 'all 0.2s ease-in-out',
+                cursor: 'pointer',
+                position: 'relative',
+                overflow: 'hidden',
               }}
             >
               {/* Lock Overlay */}
               {isLocked && (
-                <div className="absolute top-2 right-2 z-10">
-                  <span className="text-2xl">🔒</span>
+                <div style={{ 
+                  position: 'absolute', 
+                  top: 'var(--spacing-sm)', 
+                  right: 'var(--spacing-sm)', 
+                  zIndex: 10 
+                }}>
+                  <span style={{ fontSize: '1.5rem' }}>🔒</span>
                 </div>
               )}
 
               {/* Accessible Badge */}
               {isAccessible && (
-                <div className="absolute top-2 right-2 z-10">
-                  <span
-                    className="badge"
-                    style={{
-                      background: 'var(--color-success)',
-                      color: 'var(--text-white)',
-                      fontSize: '0.7rem',
-                      padding: '0.25rem 0.5rem',
-                    }}
-                  >
+                <div style={{ 
+                  position: 'absolute', 
+                  top: 'var(--spacing-sm)', 
+                  right: 'var(--spacing-sm)', 
+                  zIndex: 10 
+                }}>
+                  <span style={{
+                    background: 'var(--color-success)',
+                    color: 'var(--text-white)',
+                    fontSize: '0.7rem',
+                    padding: '0.25rem 0.5rem',
+                    borderRadius: 'var(--radius-full)',
+                    fontWeight: 600,
+                  }}>
                     ✓ Available
                   </span>
                 </div>
               )}
 
-              {/* VIP Badge */}
-              <div className="flex items-center justify-between mb-3">
-                <span
-                  className="badge"
-                  style={{
-                    background: 'var(--color-warning)',
-                    color: 'var(--text-primary)',
+              {/* VIP Badge - Only show on "All" tab */}
+              {selectedVIP === 'All' && (
+                <div style={{ 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  justifyContent: 'space-between', 
+                  marginBottom: 'var(--spacing-md)' 
+                }}>
+                  <span style={{
+                    background: getVIPBadgeColor(platform.vipLevel),
+                    color: 'var(--text-white)',
                     fontSize: '0.75rem',
-                    fontWeight: '600',
+                    fontWeight: 600,
                     padding: '0.25rem 0.75rem',
-                    borderRadius: 'var(--radius-sm)',
-                  }}
-                >
-                  {platform.vipLevel}
-                </span>
-              </div>
+                    borderRadius: 'var(--radius-full)',
+                  }}>
+                    {platform.vipLevel}
+                  </span>
+                </div>
+              )}
 
               {/* Platform Content */}
-              <div className="flex items-center gap-4">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-md)' }}>
                 {/* Logo */}
-                <div
-                  className={`${platform.bgColor} w-16 h-16 rounded-xl flex items-center justify-center text-3xl flex-shrink-0`}
-                >
+                <div style={{
+                  width: '64px',
+                  height: '64px',
+                  borderRadius: 'var(--radius-lg)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '2rem',
+                  flexShrink: 0,
+                  background: platform.vipLevel === 'VIP 1' 
+                    ? 'var(--color-recharge)' 
+                    : platform.vipLevel === 'VIP 2' 
+                    ? 'var(--color-team)' 
+                    : 'var(--color-danger)',
+                }}>
                   {platform.logo}
                 </div>
 
                 {/* Platform Info */}
-                <div className="flex-1">
-                  <h3
-                    className="text-lg font-bold mb-1"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
+                <div style={{ flex: 1 }}>
+                  <h3 style={{ 
+                    fontSize: '1.125rem', 
+                    fontWeight: 700, 
+                    marginBottom: '0.25rem', 
+                    color: 'var(--text-primary)' 
+                  }}>
                     {platform.name}
                   </h3>
-                  <p
-                    className="text-sm mb-1"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
+                  <p style={{ 
+                    fontSize: '0.875rem', 
+                    marginBottom: '0.25rem', 
+                    color: 'var(--text-secondary)' 
+                  }}>
                     Available balance: {platform.balance}
                   </p>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="text-sm"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-sm)' }}>
+                    <span style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
                       Commission:
                     </span>
-                    <span
-                      className="text-sm font-semibold"
-                      style={{ color: 'var(--color-success)' }}
-                    >
+                    <span style={{ 
+                      fontSize: '0.875rem', 
+                      fontWeight: 600, 
+                      color: 'var(--color-success)' 
+                    }}>
                       {platform.commission}
                     </span>
                   </div>
@@ -255,8 +338,12 @@ export default function GrabPage() {
 
               {/* Access Info */}
               {isLocked && (
-                <div className="mt-3 pt-3 border-t" style={{ borderColor: 'var(--border-light)' }}>
-                  <p className="text-xs" style={{ color: 'var(--text-danger)' }}>
+                <div style={{ 
+                  marginTop: 'var(--spacing-md)', 
+                  paddingTop: 'var(--spacing-md)', 
+                  borderTop: '1px solid var(--border-light)' 
+                }}>
+                  <p style={{ fontSize: '0.75rem', color: 'var(--color-danger)', margin: 0 }}>
                     🔒 Requires balance: {platform.balance}
                   </p>
                 </div>
@@ -267,26 +354,31 @@ export default function GrabPage() {
 
         {/* No Platforms Message */}
         {filteredPlatforms.length === 0 && (
-          <div
-            className="text-center py-12"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            <p className="text-lg">No platforms available for {selectedVIP}</p>
+          <div style={{ 
+            textAlign: 'center', 
+            padding: 'var(--spacing-xl)', 
+            color: 'var(--text-secondary)' 
+          }}>
+            <p style={{ fontSize: '1rem', margin: 0 }}>
+              No platforms available for {selectedVIP}
+            </p>
           </div>
         )}
 
         {/* Info Card */}
         {!session && (
-          <div
-            className="card text-center"
-            style={{
-              background: 'var(--bg-card)',
-              borderRadius: 'var(--radius-lg)',
-              padding: 'var(--spacing-lg)',
-              border: '1px solid var(--border-light)',
-            }}
-          >
-            <p className="text-sm mb-3" style={{ color: 'var(--text-secondary)' }}>
+          <div style={{
+            background: 'var(--bg-card)',
+            borderRadius: 'var(--radius-lg)',
+            padding: 'var(--spacing-lg)',
+            border: '1px solid var(--border-light)',
+            textAlign: 'center',
+          }}>
+            <p style={{ 
+              fontSize: '0.875rem', 
+              marginBottom: 'var(--spacing-md)', 
+              color: 'var(--text-secondary)' 
+            }}>
               Login to access platforms and start earning commissions
             </p>
             <button
