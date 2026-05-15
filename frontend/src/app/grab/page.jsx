@@ -86,8 +86,8 @@ export default function GrabPage() {
       return
     }
 
-    // TODO: Navigate to platform task page
-    alert(`Opening ${platform.name} tasks...`)
+    // Navigate to task page with platform info
+    router.push(`/task?platform=${encodeURIComponent(platform.name)}&vipLevel=${encodeURIComponent(platform.vipLevel)}`)
   }
 
   if (status === 'loading') {
