@@ -1643,5 +1643,3 @@ process.on('SIGINT', async () => {
 
 // Export for use in other files
 module.exports = { getDB, ObjectId };
-
-
