@@ -1610,6 +1610,7 @@ app.get('/api/stats', async (req, res) => {
 // ============================================
 // Load admin dashboard routes
 const adminDashboardRoutes = require('./adminDashboardRoutes');
+const taskRoutes = require('./taskRoutes');
 
 // ============================================
 // START SERVER
@@ -1620,6 +1621,7 @@ async function startServer() {
     await connectDB();
 
     adminDashboardRoutes(app, db);
+    taskRoutes(app, db);
 
     app.listen(PORT, () => {
       console.log(`🚀 Server is running on port ${PORT}`);
