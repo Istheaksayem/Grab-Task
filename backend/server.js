@@ -372,6 +372,29 @@ app.post('/api/recharge/request', async (req, res) => {
     
     const result = await db.collection('recharges').insertOne(rechargeRequest);
     
+    // Emit real-time notification to chat-server
+    try {
+      fetch('http://localhost:3001/api/notifications/emit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: 'new_notification',
+          data: {
+            id: result.insertedId.toString(),
+            text: `New recharge request of $${rechargeAmount} from ${user.name || email.split('@')[0]}`,
+            time: 'Just now',
+            unread: true,
+            type: 'recharge',
+            amount: rechargeAmount,
+            userEmail: email,
+            createdAt: new Date()
+          }
+        })
+      }).catch(err => console.error('Notification emit error:', err.message));
+    } catch (e) {
+      console.error('Notification emit exception:', e.message);
+    }
+
     res.status(201).json({
       success: true,
       message: 'Recharge request submitted successfully',
@@ -788,6 +811,29 @@ app.post('/api/withdrawal/request', async (req, res) => {
     
     const result = await db.collection('withdrawals').insertOne(withdrawalRequest);
     
+    // Emit real-time notification to chat-server
+    try {
+      fetch('http://localhost:3001/api/notifications/emit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: 'new_notification',
+          data: {
+            id: result.insertedId.toString(),
+            text: `New withdrawal request of $${withdrawalAmount} from ${user.name || email.split('@')[0]}`,
+            time: 'Just now',
+            unread: true,
+            type: 'withdrawal',
+            amount: withdrawalAmount,
+            userEmail: email,
+            createdAt: new Date()
+          }
+        })
+      }).catch(err => console.error('Notification emit error:', err.message));
+    } catch (e) {
+      console.error('Notification emit exception:', e.message);
+    }
+
     res.status(201).json({
       success: true,
       message: 'Withdrawal request submitted successfully',

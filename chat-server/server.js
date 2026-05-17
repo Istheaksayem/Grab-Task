@@ -82,6 +82,17 @@ app.get('/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/messages', messageRoutes);
 
+// Notification emit endpoint for backend to trigger real-time admin notifications
+app.post('/api/notifications/emit', (req, res) => {
+  const { event, data } = req.body;
+  if (!event || !data) {
+    return res.status(400).json({ success: false, message: 'Event and data are required' });
+  }
+  io.to('admin_room').emit(event, data);
+  console.log(`📢 Emitted real-time notification event '${event}' to admin_room:`, data);
+  res.json({ success: true, message: 'Notification emitted to admin_room' });
+});
+
 // Socket.IO authentication middleware
 io.use(socketAuthMiddleware);
 
