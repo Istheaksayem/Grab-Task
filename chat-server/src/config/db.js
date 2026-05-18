@@ -5,6 +5,7 @@ const connectDB = async () => {
     console.log('🔄 Connecting to MongoDB...');
     
     const conn = await mongoose.connect(process.env.MONGODB_URI, {
+      dbName: process.env.DB_NAME || 'GrabDB',
       useNewUrlParser: true,
       useUnifiedTopology: true,
     });
