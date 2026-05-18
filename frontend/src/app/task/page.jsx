@@ -34,8 +34,9 @@ export default function TaskPage() {
   const fetchTasks = async () => {
     try {
       setLoading(true)
+      const vipLevelParam = searchParams.get('vipLevel') || ''
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/tasks/${session.user.id}`
+        `${process.env.NEXT_PUBLIC_API_URL}/api/tasks/${session.user.id}?vipLevel=${encodeURIComponent(vipLevelParam)}`
       )
       const data = await response.json()
       
@@ -57,8 +58,8 @@ export default function TaskPage() {
   }
 
   // Calculate progress
-  const progressPercentage = (completedCount / 25) * 100
-  const isDayComplete = completedCount === 25
+  const progressPercentage = tasks.length > 0 ? (completedCount / tasks.length) * 100 : 0
+  const isDayComplete = tasks.length > 0 && completedCount === tasks.length
 
   // Handle Grab button click
   const handleGrab = async (taskId) => {
@@ -132,7 +133,7 @@ export default function TaskPage() {
         await fetchTasks()
         
         if (data.data.isLastTask) {
-          alert('🎉 Congratulations! You have completed all 25 tasks for today!')
+          alert(`🎉 Congratulations! You have completed all ${tasks.length} tasks for today!`)
         }
       } else {
         alert(data.message)
@@ -257,7 +258,7 @@ export default function TaskPage() {
         }}>
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-white)' }}>
-              {completedCount} / 25
+              {completedCount} / {tasks.length}
             </div>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-white)', opacity: 0.7 }}>
               Tasks Completed
@@ -353,7 +354,7 @@ export default function TaskPage() {
           fontWeight: 700,
           fontSize: '1rem'
         }}>
-          🎉 Day Complete! All 25 tasks finished. Come back tomorrow for new tasks!
+          🎉 Day Complete! All tasks finished. Come back tomorrow for new tasks!
         </div>
       )}
 

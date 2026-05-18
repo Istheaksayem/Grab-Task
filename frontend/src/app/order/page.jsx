@@ -6,7 +6,7 @@ import BottomNavbar from '@/components/BottomNavbar'
 
 export default function OrderPage() {
   const [activeTab, setActiveTab] = useState('incomplete')
-  
+
   // Sample orders data
   const [incompleteOrders, setIncompleteOrders] = useState([
     {

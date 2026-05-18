@@ -21,6 +21,7 @@ const menuItems = [
   { icon: LayoutDashboard, label: 'Dashboard', href: '/admin' },
   { icon: Users, label: 'User Management', href: '/admin/users' },
   { icon: ShoppingCart, label: 'Order Management', href: '/admin/orders' },
+  { icon: Package, label: 'Product Library', href: '/admin/product-library' },
   { icon: Package, label: 'Task / Grab Config', href: '/admin/tasks' },
   { icon: CreditCard, label: 'Recharge Management', href: '/admin/recharge' },
   { icon: Wallet, label: 'Withdrawal Management', href: '/admin/withdrawals' },
@@ -36,9 +37,8 @@ export default function AdminSidebar({ isOpen, setIsOpen }) {
 
   return (
     <aside
-      className={`${
-        isOpen ? 'w-64' : 'w-20'
-      } bg-gradient-to-b from-purple-600 to-blue-600 text-white transition-all duration-300 flex flex-col relative`}
+      className={`${isOpen ? 'w-64' : 'w-20'
+        } bg-gradient-to-b from-purple-600 to-blue-600 text-white transition-all duration-300 flex flex-col relative`}
     >
       {/* Logo */}
       <div className="p-6 flex items-center justify-between border-b border-white/10">
@@ -58,9 +58,8 @@ export default function AdminSidebar({ isOpen, setIsOpen }) {
             <Link
               key={index}
               href={item.href}
-              className={`flex items-center gap-3 px-3 py-3 rounded-lg mb-2 transition-all ${
-                isActive ? 'bg-white/20 shadow-lg' : 'hover:bg-white/10'
-              }`}
+              className={`flex items-center gap-3 px-3 py-3 rounded-lg mb-2 transition-all ${isActive ? 'bg-white/20 shadow-lg' : 'hover:bg-white/10'
+                }`}
               title={!isOpen ? item.label : ''}
             >
               <Icon size={20} />

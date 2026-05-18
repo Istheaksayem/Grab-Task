@@ -9,7 +9,7 @@ const PORT = process.env.PORT || 5000;
 
 // Middleware
 app.use(cors({
-  origin: ['https://grap-frontend-ten.vercel.app',"http://localhost:3000"], // Frontend URL
+  origin: ['https://grap-frontend-ten.vercel.app', "http://localhost:3000"], // Frontend URL
   credentials: true,
 }));
 app.use(express.json());
@@ -26,15 +26,15 @@ async function connectDB() {
   try {
     console.log('🔄 Connecting to MongoDB...');
     console.log(`📍 Database: ${DB_NAME}`);
-    
+
     client = new MongoClient(MONGODB_URI, {
       serverSelectionTimeoutMS: 5000,
       socketTimeoutMS: 45000,
     });
-    
+
     await client.connect();
     await client.db("admin").command({ ping: 1 });
-    
+
     db = client.db(DB_NAME);
     console.log('✅ Connected to MongoDB successfully');
     console.log(`📦 Using database: ${DB_NAME}`);
@@ -59,7 +59,7 @@ const getDB = () => db;
 app.post('/api/auth/register', async (req, res) => {
   try {
     const { email, password, invitationCode } = req.body;
-    
+
     // Validation
     if (!email || !password || !invitationCode) {
       return res.status(400).json({
@@ -67,7 +67,7 @@ app.post('/api/auth/register', async (req, res) => {
         message: 'Email, password, and invitation code are required'
       });
     }
-    
+
     // Email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
@@ -76,7 +76,7 @@ app.post('/api/auth/register', async (req, res) => {
         message: 'Invalid email format'
       });
     }
-    
+
     // Password validation
     if (password.length < 6) {
       return res.status(400).json({
@@ -84,7 +84,7 @@ app.post('/api/auth/register', async (req, res) => {
         message: 'Password must be at least 6 characters'
       });
     }
-    
+
     // Check if user already exists
     const existingUser = await db.collection('users').findOne({ email });
     if (existingUser) {
@@ -93,7 +93,7 @@ app.post('/api/auth/register', async (req, res) => {
         message: 'User already exists with this email'
       });
     }
-    
+
     // Validate invitation code (you can customize this logic)
     // For now, accepting any non-empty code
     if (!invitationCode || invitationCode.trim().length === 0) {
@@ -102,10 +102,10 @@ app.post('/api/auth/register', async (req, res) => {
         message: 'Invalid invitation code'
       });
     }
-    
+
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
-    
+
     // Create new user
     const newUser = {
       email,
@@ -121,9 +121,9 @@ app.post('/api/auth/register', async (req, res) => {
       createdAt: new Date(),
       updatedAt: new Date()
     };
-    
+
     const result = await db.collection('users').insertOne(newUser);
-    
+
     res.status(201).json({
       success: true,
       message: 'Registration successful',
@@ -135,10 +135,10 @@ app.post('/api/auth/register', async (req, res) => {
     });
   } catch (error) {
     console.error('Registration error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
       message: 'Registration failed',
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -147,7 +147,7 @@ app.post('/api/auth/register', async (req, res) => {
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
-    
+
     // Validation
     if (!email || !password) {
       return res.status(400).json({
@@ -155,7 +155,7 @@ app.post('/api/auth/login', async (req, res) => {
         message: 'Email and password are required'
       });
     }
-    
+
     // Find user
     const user = await db.collection('users').findOne({ email });
     if (!user) {
@@ -164,7 +164,7 @@ app.post('/api/auth/login', async (req, res) => {
         message: 'Invalid email or password'
       });
     }
-    
+
     // Check if user is active
     if (user.status !== 'active') {
       return res.status(403).json({
@@ -172,7 +172,7 @@ app.post('/api/auth/login', async (req, res) => {
         message: 'Account is not active. Please contact support.'
       });
     }
-    
+
     // Verify password
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) {
@@ -181,10 +181,10 @@ app.post('/api/auth/login', async (req, res) => {
         message: 'Invalid email or password'
       });
     }
-    
+
     // Return user data (without password)
     const { password: _, ...userWithoutPassword } = user;
-    
+
     res.json({
       success: true,
       message: 'Login successful',
@@ -199,10 +199,10 @@ app.post('/api/auth/login', async (req, res) => {
     });
   } catch (error) {
     console.error('Login error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
       message: 'Login failed',
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -211,7 +211,7 @@ app.post('/api/auth/login', async (req, res) => {
 app.get('/api/auth/user/:email', async (req, res) => {
   try {
     const { email } = req.params;
-    
+
     const user = await db.collection('users').findOne({ email });
     if (!user) {
       return res.status(404).json({
@@ -219,19 +219,19 @@ app.get('/api/auth/user/:email', async (req, res) => {
         message: 'User not found'
       });
     }
-    
+
     // Return user data without password
     const { password: _, ...userWithoutPassword } = user;
-    
+
     res.json({
       success: true,
       data: userWithoutPassword
     });
   } catch (error) {
     console.error('Get user error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -240,7 +240,7 @@ app.get('/api/auth/user/:email', async (req, res) => {
 app.post('/api/auth/change-password', async (req, res) => {
   try {
     const { userId, email, currentPassword, newPassword } = req.body;
-    
+
     // Validation
     if (!userId || !email || !currentPassword || !newPassword) {
       return res.status(400).json({
@@ -248,7 +248,7 @@ app.post('/api/auth/change-password', async (req, res) => {
         message: 'All fields are required'
       });
     }
-    
+
     // Validate new password length
     if (newPassword.length < 6) {
       return res.status(400).json({
@@ -256,20 +256,20 @@ app.post('/api/auth/change-password', async (req, res) => {
         message: 'New password must be at least 6 characters'
       });
     }
-    
+
     // Find user
-    const user = await db.collection('users').findOne({ 
+    const user = await db.collection('users').findOne({
       _id: new ObjectId(userId),
       email: email
     });
-    
+
     if (!user) {
       return res.status(404).json({
         success: false,
         message: 'User not found'
       });
     }
-    
+
     // Verify current password
     const isPasswordValid = await bcrypt.compare(currentPassword, user.password);
     if (!isPasswordValid) {
@@ -278,7 +278,7 @@ app.post('/api/auth/change-password', async (req, res) => {
         message: 'Current password is incorrect'
       });
     }
-    
+
     // Check if new password is same as current
     const isSamePassword = await bcrypt.compare(newPassword, user.password);
     if (isSamePassword) {
@@ -287,31 +287,31 @@ app.post('/api/auth/change-password', async (req, res) => {
         message: 'New password must be different from current password'
       });
     }
-    
+
     // Hash new password
     const hashedPassword = await bcrypt.hash(newPassword, 10);
-    
+
     // Update password
     await db.collection('users').updateOne(
       { _id: new ObjectId(userId) },
-      { 
-        $set: { 
+      {
+        $set: {
           password: hashedPassword,
           updatedAt: new Date()
-        } 
+        }
       }
     );
-    
+
     res.json({
       success: true,
       message: 'Password changed successfully'
     });
   } catch (error) {
     console.error('Change password error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
       message: 'Failed to change password',
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -324,7 +324,7 @@ app.post('/api/auth/change-password', async (req, res) => {
 app.post('/api/recharge/request', async (req, res) => {
   try {
     const { userId, email, amount, paymentMethod } = req.body;
-    
+
     // Validation
     if (!userId || !email || !amount) {
       return res.status(400).json({
@@ -332,7 +332,7 @@ app.post('/api/recharge/request', async (req, res) => {
         message: 'User ID, email, and amount are required'
       });
     }
-    
+
     // Validate amount
     const rechargeAmount = parseFloat(amount);
     if (isNaN(rechargeAmount) || rechargeAmount <= 0) {
@@ -341,19 +341,19 @@ app.post('/api/recharge/request', async (req, res) => {
         message: 'Invalid amount. Must be greater than 0'
       });
     }
-    
+
     // Check if user exists
-    const user = await db.collection('users').findOne({ 
-      _id: new ObjectId(userId) 
+    const user = await db.collection('users').findOne({
+      _id: new ObjectId(userId)
     });
-    
+
     if (!user) {
       return res.status(404).json({
         success: false,
         message: 'User not found'
       });
     }
-    
+
     // Create recharge request
     const rechargeRequest = {
       userId: new ObjectId(userId),
@@ -369,9 +369,9 @@ app.post('/api/recharge/request', async (req, res) => {
       rejectedBy: null,
       rejectionReason: null,
     };
-    
+
     const result = await db.collection('recharges').insertOne(rechargeRequest);
-    
+
     // Emit real-time notification to chat-server
     try {
       fetch('http://localhost:3001/api/notifications/emit', {
@@ -406,10 +406,10 @@ app.post('/api/recharge/request', async (req, res) => {
     });
   } catch (error) {
     console.error('Recharge request error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
       message: 'Failed to submit recharge request',
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -418,12 +418,12 @@ app.post('/api/recharge/request', async (req, res) => {
 app.get('/api/recharge/history/:userId', async (req, res) => {
   try {
     const { userId } = req.params;
-    
+
     const recharges = await db.collection('recharges')
       .find({ userId: new ObjectId(userId) })
       .sort({ requestedAt: -1 })
       .toArray();
-    
+
     res.json({
       success: true,
       count: recharges.length,
@@ -431,9 +431,9 @@ app.get('/api/recharge/history/:userId', async (req, res) => {
     });
   } catch (error) {
     console.error('Get recharge history error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -442,14 +442,14 @@ app.get('/api/recharge/history/:userId', async (req, res) => {
 app.get('/api/admin/recharges', async (req, res) => {
   try {
     const { status } = req.query;
-    
+
     const filter = status ? { status } : {};
-    
+
     const recharges = await db.collection('recharges')
       .find(filter)
       .sort({ requestedAt: -1 })
       .toArray();
-    
+
     res.json({
       success: true,
       count: recharges.length,
@@ -457,9 +457,9 @@ app.get('/api/admin/recharges', async (req, res) => {
     });
   } catch (error) {
     console.error('Get recharges error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -468,27 +468,27 @@ app.get('/api/admin/recharges', async (req, res) => {
 app.get('/api/admin/recharges/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    
-    const recharge = await db.collection('recharges').findOne({ 
-      _id: new ObjectId(id) 
+
+    const recharge = await db.collection('recharges').findOne({
+      _id: new ObjectId(id)
     });
-    
+
     if (!recharge) {
       return res.status(404).json({
         success: false,
         message: 'Recharge request not found'
       });
     }
-    
+
     res.json({
       success: true,
       data: recharge
     });
   } catch (error) {
     console.error('Get recharge error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -498,72 +498,72 @@ app.put('/api/admin/recharges/:id/approve', async (req, res) => {
   try {
     const { id } = req.params;
     const { adminId, adminEmail } = req.body;
-    
+
     // Get recharge request
-    const recharge = await db.collection('recharges').findOne({ 
-      _id: new ObjectId(id) 
+    const recharge = await db.collection('recharges').findOne({
+      _id: new ObjectId(id)
     });
-    
+
     if (!recharge) {
       return res.status(404).json({
         success: false,
         message: 'Recharge request not found'
       });
     }
-    
+
     if (recharge.status !== 'pending') {
       return res.status(400).json({
         success: false,
         message: `Cannot approve. Request is already ${recharge.status}`
       });
     }
-    
+
     // Start transaction-like operations
     // 1. Update recharge status
     await db.collection('recharges').updateOne(
       { _id: new ObjectId(id) },
-      { 
-        $set: { 
+      {
+        $set: {
           status: 'approved',
           approvedAt: new Date(),
           approvedBy: adminEmail || adminId
-        } 
+        }
       }
     );
-    
+
     // 2. Add amount to user's balance
     const updateResult = await db.collection('users').updateOne(
       { _id: recharge.userId },
-      { 
+      {
         $inc: { balance: recharge.amount },
         $set: { updatedAt: new Date() }
       }
     );
-    
+
     if (updateResult.matchedCount === 0) {
       // Rollback recharge status if user update failed
       await db.collection('recharges').updateOne(
         { _id: new ObjectId(id) },
-        { 
-          $set: { 
+        {
+          $set: {
             status: 'pending',
             approvedAt: null,
             approvedBy: null
-          } 
+          }
         }
       );
-      
+
       return res.status(404).json({
         success: false,
         message: 'User not found. Recharge approval rolled back.'
       });
     }
-    
+
     // Get updated user balance
-    const updatedUser = await db.collection('users').findOne({ 
-      _id: recharge.userId 
+    const updatedUser = await db.collection('users').findOne({
+      _id: recharge.userId
     });
-    
+
     res.json({
       success: true,
       message: 'Recharge approved successfully',
@@ -576,10 +576,10 @@ app.put('/api/admin/recharges/:id/approve', async (req, res) => {
     });
   } catch (error) {
     console.error('Approve recharge error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
       message: 'Failed to approve recharge',
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -589,39 +589,39 @@ app.put('/api/admin/recharges/:id/reject', async (req, res) => {
   try {
     const { id } = req.params;
     const { adminId, adminEmail, reason } = req.body;
-    
+
     // Get recharge request
-    const recharge = await db.collection('recharges').findOne({ 
-      _id: new ObjectId(id) 
+    const recharge = await db.collection('recharges').findOne({
+      _id: new ObjectId(id)
     });
-    
+
     if (!recharge) {
       return res.status(404).json({
         success: false,
         message: 'Recharge request not found'
       });
     }
-    
+
     if (recharge.status !== 'pending') {
       return res.status(400).json({
         success: false,
         message: `Cannot reject. Request is already ${recharge.status}`
       });
     }
-    
+
     // Update recharge status
     await db.collection('recharges').updateOne(
       { _id: new ObjectId(id) },
-      { 
-        $set: { 
+      {
+        $set: {
           status: 'rejected',
           rejectedAt: new Date(),
           rejectedBy: adminEmail || adminId,
           rejectionReason: reason || 'No reason provided'
-        } 
+        }
       }
     );
-    
+
     res.json({
       success: true,
       message: 'Recharge request rejected',
@@ -633,10 +633,10 @@ app.put('/api/admin/recharges/:id/reject', async (req, res) => {
     });
   } catch (error) {
     console.error('Reject recharge error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
       message: 'Failed to reject recharge',
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -647,18 +647,18 @@ app.get('/api/admin/recharges/stats/summary', async (req, res) => {
     const totalPending = await db.collection('recharges').countDocuments({ status: 'pending' });
     const totalApproved = await db.collection('recharges').countDocuments({ status: 'approved' });
     const totalRejected = await db.collection('recharges').countDocuments({ status: 'rejected' });
-    
+
     // Get total amount by status
     const pendingAmount = await db.collection('recharges').aggregate([
       { $match: { status: 'pending' } },
       { $group: { _id: null, total: { $sum: '$amount' } } }
     ]).toArray();
-    
+
     const approvedAmount = await db.collection('recharges').aggregate([
       { $match: { status: 'approved' } },
       { $group: { _id: null, total: { $sum: '$amount' } } }
     ]).toArray();
-    
+
     res.json({
       success: true,
       data: {
@@ -677,9 +677,9 @@ app.get('/api/admin/recharges/stats/summary', async (req, res) => {
     });
   } catch (error) {
     console.error('Get recharge stats error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -692,29 +692,29 @@ app.get('/api/admin/recharges/stats/summary', async (req, res) => {
 app.get('/api/public/recent-transactions', async (req, res) => {
   try {
     const { type, limit = 20 } = req.query;
-    
+
     let transactions = [];
-    
+
     if (type === 'withdrawals' || !type) {
       const withdrawals = await db.collection('withdrawals')
         .find({ status: 'approved' })
         .sort({ approvedAt: -1 })
         .limit(parseInt(limit))
         .toArray();
-      
+
       transactions = withdrawals.map(w => ({
         ...w,
         type: 'withdrawal'
       }));
     }
-    
+
     if (type === 'recharges' || !type) {
       const recharges = await db.collection('recharges')
         .find({ status: 'approved' })
         .sort({ approvedAt: -1 })
         .limit(parseInt(limit))
         .toArray();
-      
+
       if (type === 'recharges') {
         transactions = recharges.map(r => ({
           ...r,
@@ -727,12 +727,12 @@ app.get('/api/public/recent-transactions', async (req, res) => {
         }))];
       }
     }
-    
+
     // Sort by approval date
-    transactions.sort((a, b) => 
+    transactions.sort((a, b) =>
       new Date(b.approvedAt || b.requestedAt) - new Date(a.approvedAt || a.requestedAt)
     );
-    
+
     res.json({
       success: true,
       count: transactions.length,
@@ -740,9 +740,9 @@ app.get('/api/public/recent-transactions', async (req, res) => {
     });
   } catch (error) {
     console.error('Get recent transactions error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -755,7 +755,7 @@ app.get('/api/public/recent-transactions', async (req, res) => {
 app.post('/api/withdrawal/request', async (req, res) => {
   try {
     const { userId, email, amount, withdrawalMethod, accountDetails } = req.body;
-    
+
     // Validation
     if (!userId || !email || !amount) {
       return res.status(400).json({
@@ -763,7 +763,7 @@ app.post('/api/withdrawal/request', async (req, res) => {
         message: 'User ID, email, and amount are required'
       });
     }
-    
+
     // Validate amount
     const withdrawalAmount = parseFloat(amount);
     if (isNaN(withdrawalAmount) || withdrawalAmount <= 0) {
@@ -772,26 +772,26 @@ app.post('/api/withdrawal/request', async (req, res) => {
         message: 'Invalid amount. Must be greater than 0'
       });
     }
-    
+
     // Check if user exists and has sufficient balance
-    const user = await db.collection('users').findOne({ 
-      _id: new ObjectId(userId) 
+    const user = await db.collection('users').findOne({
+      _id: new ObjectId(userId)
     });
-    
+
     if (!user) {
       return res.status(404).json({
         success: false,
         message: 'User not found'
       });
     }
-    
+
     if (user.balance < withdrawalAmount) {
       return res.status(400).json({
         success: false,
         message: `Insufficient balance. Available: $${user.balance.toFixed(2)}`
       });
     }
-    
+
     // Create withdrawal request
     const withdrawalRequest = {
       userId: new ObjectId(userId),
@@ -808,9 +808,9 @@ app.post('/api/withdrawal/request', async (req, res) => {
       rejectedBy: null,
       rejectionReason: null,
     };
-    
+
     const result = await db.collection('withdrawals').insertOne(withdrawalRequest);
-    
+
     // Emit real-time notification to chat-server
     try {
       fetch('http://localhost:3001/api/notifications/emit', {
@@ -845,10 +845,10 @@ app.post('/api/withdrawal/request', async (req, res) => {
     });
   } catch (error) {
     console.error('Withdrawal request error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
       message: 'Failed to submit withdrawal request',
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -857,12 +857,12 @@ app.post('/api/withdrawal/request', async (req, res) => {
 app.get('/api/withdrawal/history/:userId', async (req, res) => {
   try {
     const { userId } = req.params;
-    
+
     const withdrawals = await db.collection('withdrawals')
       .find({ userId: new ObjectId(userId) })
       .sort({ requestedAt: -1 })
       .toArray();
-    
+
     res.json({
       success: true,
       count: withdrawals.length,
@@ -870,9 +870,9 @@ app.get('/api/withdrawal/history/:userId', async (req, res) => {
     });
   } catch (error) {
     console.error('Get withdrawal history error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -881,14 +881,14 @@ app.get('/api/withdrawal/history/:userId', async (req, res) => {
 app.get('/api/admin/withdrawals', async (req, res) => {
   try {
     const { status } = req.query;
-    
+
     const filter = status ? { status } : {};
-    
+
     const withdrawals = await db.collection('withdrawals')
       .find(filter)
       .sort({ requestedAt: -1 })
       .toArray();
-    
+
     res.json({
       success: true,
       count: withdrawals.length,
@@ -896,9 +896,9 @@ app.get('/api/admin/withdrawals', async (req, res) => {
     });
   } catch (error) {
     console.error('Get withdrawals error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -908,91 +908,91 @@ app.put('/api/admin/withdrawals/:id/approve', async (req, res) => {
   try {
     const { id } = req.params;
     const { adminId, adminEmail } = req.body;
-    
+
     // Get withdrawal request
-    const withdrawal = await db.collection('withdrawals').findOne({ 
-      _id: new ObjectId(id) 
+    const withdrawal = await db.collection('withdrawals').findOne({
+      _id: new ObjectId(id)
     });
-    
+
     if (!withdrawal) {
       return res.status(404).json({
         success: false,
         message: 'Withdrawal request not found'
       });
     }
-    
+
     if (withdrawal.status !== 'pending') {
       return res.status(400).json({
         success: false,
         message: `Cannot approve. Request is already ${withdrawal.status}`
       });
     }
-    
+
     // Check user balance again
-    const user = await db.collection('users').findOne({ 
-      _id: withdrawal.userId 
+    const user = await db.collection('users').findOne({
+      _id: withdrawal.userId
     });
-    
+
     if (!user) {
       return res.status(404).json({
         success: false,
         message: 'User not found'
       });
     }
-    
+
     if (user.balance < withdrawal.amount) {
       return res.status(400).json({
         success: false,
         message: `Insufficient balance. User has: $${user.balance.toFixed(2)}`
       });
     }
-    
+
     // Start transaction-like operations
     // 1. Update withdrawal status
     await db.collection('withdrawals').updateOne(
       { _id: new ObjectId(id) },
-      { 
-        $set: { 
+      {
+        $set: {
           status: 'approved',
           approvedAt: new Date(),
           approvedBy: adminEmail || adminId
-        } 
+        }
       }
     );
-    
+
     // 2. Deduct amount from user's balance
     const updateResult = await db.collection('users').updateOne(
       { _id: withdrawal.userId },
-      { 
+      {
         $inc: { balance: -withdrawal.amount }, // Negative to deduct
         $set: { updatedAt: new Date() }
       }
     );
-    
+
     if (updateResult.matchedCount === 0) {
       // Rollback withdrawal status if user update failed
       await db.collection('withdrawals').updateOne(
         { _id: new ObjectId(id) },
-        { 
-          $set: { 
+        {
+          $set: {
             status: 'pending',
             approvedAt: null,
             approvedBy: null
-          } 
+          }
         }
       );
-      
+
       return res.status(404).json({
         success: false,
         message: 'User not found. Withdrawal approval rolled back.'
       });
     }
-    
+
     // Get updated user balance
-    const updatedUser = await db.collection('users').findOne({ 
-      _id: withdrawal.userId 
+    const updatedUser = await db.collection('users').findOne({
+      _id: withdrawal.userId
     });
-    
+
     res.json({
       success: true,
       message: 'Withdrawal approved successfully',
@@ -1005,10 +1005,10 @@ app.put('/api/admin/withdrawals/:id/approve', async (req, res) => {
     });
   } catch (error) {
     console.error('Approve withdrawal error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
       message: 'Failed to approve withdrawal',
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1018,39 +1018,39 @@ app.put('/api/admin/withdrawals/:id/reject', async (req, res) => {
   try {
     const { id } = req.params;
     const { adminId, adminEmail, reason } = req.body;
-    
+
     // Get withdrawal request
-    const withdrawal = await db.collection('withdrawals').findOne({ 
-      _id: new ObjectId(id) 
+    const withdrawal = await db.collection('withdrawals').findOne({
+      _id: new ObjectId(id)
     });
-    
+
     if (!withdrawal) {
       return res.status(404).json({
         success: false,
         message: 'Withdrawal request not found'
       });
     }
-    
+
     if (withdrawal.status !== 'pending') {
       return res.status(400).json({
         success: false,
         message: `Cannot reject. Request is already ${withdrawal.status}`
       });
     }
-    
+
     // Update withdrawal status
     await db.collection('withdrawals').updateOne(
       { _id: new ObjectId(id) },
-      { 
-        $set: { 
+      {
+        $set: {
           status: 'rejected',
           rejectedAt: new Date(),
           rejectedBy: adminEmail || adminId,
           rejectionReason: reason || 'No reason provided'
-        } 
+        }
       }
     );
-    
+
     res.json({
       success: true,
       message: 'Withdrawal request rejected',
@@ -1062,10 +1062,10 @@ app.put('/api/admin/withdrawals/:id/reject', async (req, res) => {
     });
   } catch (error) {
     console.error('Reject withdrawal error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
       message: 'Failed to reject withdrawal',
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1076,18 +1076,18 @@ app.get('/api/admin/withdrawals/stats/summary', async (req, res) => {
     const totalPending = await db.collection('withdrawals').countDocuments({ status: 'pending' });
     const totalApproved = await db.collection('withdrawals').countDocuments({ status: 'approved' });
     const totalRejected = await db.collection('withdrawals').countDocuments({ status: 'rejected' });
-    
+
     // Get total amount by status
     const pendingAmount = await db.collection('withdrawals').aggregate([
       { $match: { status: 'pending' } },
       { $group: { _id: null, total: { $sum: '$amount' } } }
     ]).toArray();
-    
+
     const approvedAmount = await db.collection('withdrawals').aggregate([
       { $match: { status: 'approved' } },
       { $group: { _id: null, total: { $sum: '$amount' } } }
     ]).toArray();
-    
+
     res.json({
       success: true,
       data: {
@@ -1106,9 +1106,9 @@ app.get('/api/admin/withdrawals/stats/summary', async (req, res) => {
     });
   } catch (error) {
     console.error('Get withdrawal stats error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1121,7 +1121,7 @@ app.get('/api/admin/withdrawals/stats/summary', async (req, res) => {
 app.get('/api/admin/reports/overview', async (req, res) => {
   try {
     const { startDate, endDate } = req.query;
-    
+
     // Date filter
     const dateFilter = {};
     if (startDate && endDate) {
@@ -1130,58 +1130,62 @@ app.get('/api/admin/reports/overview', async (req, res) => {
         $lte: new Date(endDate)
       };
     }
-    
+
     // User statistics
     const totalUsers = await db.collection('users').countDocuments();
     const activeUsers = await db.collection('users').countDocuments({ status: 'active' });
-    const vipUsers = await db.collection('users').countDocuments({ 
-      vipTier: { $ne: 'Regular' } 
+    const vipUsers = await db.collection('users').countDocuments({
+      vipTier: { $ne: 'Regular' }
     });
-    
+
     // New users in date range
-    const newUsers = startDate && endDate 
+    const newUsers = startDate && endDate
       ? await db.collection('users').countDocuments(dateFilter)
       : 0;
-    
+
     // Recharge statistics
     const totalRecharges = await db.collection('recharges').countDocuments();
     const pendingRecharges = await db.collection('recharges').countDocuments({ status: 'pending' });
     const approvedRecharges = await db.collection('recharges').countDocuments({ status: 'approved' });
     const rejectedRecharges = await db.collection('recharges').countDocuments({ status: 'rejected' });
-    
+
     const rechargeAmounts = await db.collection('recharges').aggregate([
-      { $group: { 
-        _id: '$status', 
-        total: { $sum: '$amount' },
-        count: { $sum: 1 }
-      }}
+      {
+        $group: {
+          _id: '$status',
+          total: { $sum: '$amount' },
+          count: { $sum: 1 }
+        }
+      }
     ]).toArray();
-    
+
     // Withdrawal statistics
     const totalWithdrawals = await db.collection('withdrawals').countDocuments();
     const pendingWithdrawals = await db.collection('withdrawals').countDocuments({ status: 'pending' });
     const approvedWithdrawals = await db.collection('withdrawals').countDocuments({ status: 'approved' });
     const rejectedWithdrawals = await db.collection('withdrawals').countDocuments({ status: 'rejected' });
-    
+
     const withdrawalAmounts = await db.collection('withdrawals').aggregate([
-      { $group: { 
-        _id: '$status', 
-        total: { $sum: '$amount' },
-        count: { $sum: 1 }
-      }}
+      {
+        $group: {
+          _id: '$status',
+          total: { $sum: '$amount' },
+          count: { $sum: 1 }
+        }
+      }
     ]).toArray();
-    
+
     // Total balance in system
     const totalBalanceResult = await db.collection('users').aggregate([
       { $group: { _id: null, total: { $sum: '$balance' } } }
     ]).toArray();
     const totalBalance = totalBalanceResult.length > 0 ? totalBalanceResult[0].total : 0;
-    
+
     // Calculate revenue (approved recharges)
     const approvedRechargeAmount = rechargeAmounts.find(r => r._id === 'approved')?.total || 0;
     const approvedWithdrawalAmount = withdrawalAmounts.find(w => w._id === 'approved')?.total || 0;
     const netRevenue = approvedRechargeAmount - approvedWithdrawalAmount;
-    
+
     res.json({
       success: true,
       data: {
@@ -1215,9 +1219,9 @@ app.get('/api/admin/reports/overview', async (req, res) => {
     });
   } catch (error) {
     console.error('Get reports overview error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1227,12 +1231,12 @@ app.get('/api/admin/reports/trends', async (req, res) => {
   try {
     const { days = 7 } = req.query;
     const daysCount = parseInt(days);
-    
+
     // Get date range
     const endDate = new Date();
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - daysCount);
-    
+
     // Aggregate recharges by day
     const rechargeTrends = await db.collection('recharges').aggregate([
       {
@@ -1250,7 +1254,7 @@ app.get('/api/admin/reports/trends', async (req, res) => {
       },
       { $sort: { _id: 1 } }
     ]).toArray();
-    
+
     // Aggregate withdrawals by day
     const withdrawalTrends = await db.collection('withdrawals').aggregate([
       {
@@ -1268,7 +1272,7 @@ app.get('/api/admin/reports/trends', async (req, res) => {
       },
       { $sort: { _id: 1 } }
     ]).toArray();
-    
+
     // Aggregate new users by day
     const userTrends = await db.collection('users').aggregate([
       {
@@ -1284,7 +1288,7 @@ app.get('/api/admin/reports/trends', async (req, res) => {
       },
       { $sort: { _id: 1 } }
     ]).toArray();
-    
+
     res.json({
       success: true,
       data: {
@@ -1295,9 +1299,9 @@ app.get('/api/admin/reports/trends', async (req, res) => {
     });
   } catch (error) {
     console.error('Get trends error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1306,7 +1310,7 @@ app.get('/api/admin/reports/trends', async (req, res) => {
 app.get('/api/admin/reports/top-users', async (req, res) => {
   try {
     const { limit = 10 } = req.query;
-    
+
     // Get users with most recharges
     const topRechargers = await db.collection('recharges').aggregate([
       { $match: { status: 'approved' } },
@@ -1329,14 +1333,14 @@ app.get('/api/admin/reports/top-users', async (req, res) => {
       },
       { $unwind: '$user' }
     ]).toArray();
-    
+
     // Get users with highest balance
     const topBalances = await db.collection('users')
       .find({})
       .sort({ balance: -1 })
       .limit(parseInt(limit))
       .toArray();
-    
+
     res.json({
       success: true,
       data: {
@@ -1346,9 +1350,9 @@ app.get('/api/admin/reports/top-users', async (req, res) => {
     });
   } catch (error) {
     console.error('Get top users error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1366,16 +1370,16 @@ app.get('/api/admin/reports/vip-distribution', async (req, res) => {
       },
       { $sort: { count: -1 } }
     ]).toArray();
-    
+
     res.json({
       success: true,
       data: vipDistribution
     });
   } catch (error) {
     console.error('Get VIP distribution error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1395,7 +1399,7 @@ app.get('/api/admin/reports/payment-methods', async (req, res) => {
       },
       { $sort: { count: -1 } }
     ]).toArray();
-    
+
     // Withdrawal methods
     const withdrawalMethods = await db.collection('withdrawals').aggregate([
       { $match: { status: 'approved' } },
@@ -1408,7 +1412,7 @@ app.get('/api/admin/reports/payment-methods', async (req, res) => {
       },
       { $sort: { count: -1 } }
     ]).toArray();
-    
+
     res.json({
       success: true,
       data: {
@@ -1418,9 +1422,9 @@ app.get('/api/admin/reports/payment-methods', async (req, res) => {
     });
   } catch (error) {
     console.error('Get payment methods error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1431,7 +1435,7 @@ app.get('/api/admin/reports/payment-methods', async (req, res) => {
 
 // Root route
 app.get('/', (req, res) => {
-  res.json({ 
+  res.json({
     message: 'GrabTask API Server',
     version: '1.0.0',
     status: 'Ready',
@@ -1456,16 +1460,16 @@ app.get('/', (req, res) => {
 app.get('/api/users', async (req, res) => {
   try {
     const users = await db.collection('users').find({}).limit(10).toArray();
-    
+
     res.json({
       success: true,
       count: users.length,
       data: users
     });
   } catch (error) {
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1474,26 +1478,26 @@ app.get('/api/users', async (req, res) => {
 app.get('/api/users/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    
-    const user = await db.collection('users').findOne({ 
-      _id: new ObjectId(id) 
+
+    const user = await db.collection('users').findOne({
+      _id: new ObjectId(id)
     });
-    
+
     if (!user) {
       return res.status(404).json({
         success: false,
         message: 'User not found'
       });
     }
-    
+
     res.json({
       success: true,
       data: user
     });
   } catch (error) {
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1502,7 +1506,7 @@ app.get('/api/users/:id', async (req, res) => {
 app.post('/api/users', async (req, res) => {
   try {
     const { name, email, password, phone } = req.body;
-    
+
     // Validation
     if (!name || !email || !password) {
       return res.status(400).json({
@@ -1510,7 +1514,7 @@ app.post('/api/users', async (req, res) => {
         message: 'Name, email, and password are required'
       });
     }
-    
+
     // Check if user exists
     const existingUser = await db.collection('users').findOne({ email });
     if (existingUser) {
@@ -1519,7 +1523,7 @@ app.post('/api/users', async (req, res) => {
         message: 'User already exists with this email'
       });
     }
-    
+
     // Create user
     const newUser = {
       name,
@@ -1533,9 +1537,9 @@ app.post('/api/users', async (req, res) => {
       createdAt: new Date(),
       updatedAt: new Date()
     };
-    
+
     const result = await db.collection('users').insertOne(newUser);
-    
+
     res.status(201).json({
       success: true,
       message: 'User created successfully',
@@ -1546,9 +1550,9 @@ app.post('/api/users', async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1558,35 +1562,35 @@ app.put('/api/users/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const { name, phone, vipTier } = req.body;
-    
+
     const updateData = {
       updatedAt: new Date()
     };
-    
+
     if (name) updateData.name = name;
     if (phone) updateData.phone = phone;
     if (vipTier) updateData.vipTier = vipTier;
-    
+
     const result = await db.collection('users').updateOne(
       { _id: new ObjectId(id) },
       { $set: updateData }
     );
-    
+
     if (result.matchedCount === 0) {
       return res.status(404).json({
         success: false,
         message: 'User not found'
       });
     }
-    
+
     res.json({
       success: true,
       message: 'User updated successfully'
     });
   } catch (error) {
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1595,26 +1599,26 @@ app.put('/api/users/:id', async (req, res) => {
 app.delete('/api/users/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    
-    const result = await db.collection('users').deleteOne({ 
-      _id: new ObjectId(id) 
+
+    const result = await db.collection('users').deleteOne({
+      _id: new ObjectId(id)
     });
-    
+
     if (result.deletedCount === 0) {
       return res.status(404).json({
         success: false,
         message: 'User not found'
       });
     }
-    
+
     res.json({
       success: true,
       message: 'User deleted successfully'
     });
   } catch (error) {
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1624,16 +1628,16 @@ app.get('/api/stats', async (req, res) => {
   try {
     const totalUsers = await db.collection('users').countDocuments();
     const activeUsers = await db.collection('users').countDocuments({ status: 'active' });
-    const vipUsers = await db.collection('users').countDocuments({ 
-      vipTier: { $ne: 'Regular' } 
+    const vipUsers = await db.collection('users').countDocuments({
+      vipTier: { $ne: 'Regular' }
     });
-    
+
     // Get total balance
     const balanceResult = await db.collection('users').aggregate([
       { $group: { _id: null, total: { $sum: '$balance' } } }
     ]).toArray();
     const totalBalance = balanceResult.length > 0 ? balanceResult[0].total : 0;
-    
+
     res.json({
       success: true,
       data: {
@@ -1644,9 +1648,9 @@ app.get('/api/stats', async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      error: error.message 
+      error: error.message
     });
   }
 });
@@ -1657,6 +1661,7 @@ app.get('/api/stats', async (req, res) => {
 // Load admin dashboard routes
 const adminDashboardRoutes = require('./adminDashboardRoutes');
 const taskRoutes = require('./taskRoutes');
+const productRoutes = require('./productRoutes');
 
 // ============================================
 // START SERVER
@@ -1668,6 +1673,7 @@ async function startServer() {
 
     adminDashboardRoutes(app, db);
     taskRoutes(app, db);
+    productRoutes(app, db);
 
     app.listen(PORT, () => {
       console.log(`🚀 Server is running on port ${PORT}`);
