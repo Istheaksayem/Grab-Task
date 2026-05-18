@@ -12,7 +12,8 @@ app.use(cors({
   origin: ['https://grap-frontend-ten.vercel.app', "http://localhost:3000"], // Frontend URL
   credentials: true,
 }));
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // MongoDB Connection
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017';
