@@ -5,7 +5,7 @@
 // Helper function to format time ago
 function formatTimeAgo(date) {
   const seconds = Math.floor((new Date() - new Date(date)) / 1000);
-  
+
   if (seconds < 60) return `${seconds} seconds ago`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)} minutes ago`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)} hours ago`;
@@ -13,18 +13,18 @@ function formatTimeAgo(date) {
   return new Date(date).toLocaleDateString();
 }
 
-module.exports = function(app, db) {
-  
+module.exports = function (app, db) {
+
   // GET admin dashboard stats
   app.get('/api/admin/dashboard/stats', async (req, res) => {
     try {
       const { timeRange = '7d' } = req.query;
-      
+
       // Calculate date range
       const now = new Date();
       let startDate = new Date();
-      
-      switch(timeRange) {
+
+      switch (timeRange) {
         case '24h':
           startDate.setHours(now.getHours() - 24);
           break;
@@ -40,17 +40,17 @@ module.exports = function(app, db) {
         default:
           startDate.setDate(now.getDate() - 7);
       }
-      
+
       // Total Users
       const totalUsers = await db.collection('users').countDocuments();
       const previousPeriodUsers = await db.collection('users').countDocuments({
         createdAt: { $lt: startDate }
       });
       const newUsers = totalUsers - previousPeriodUsers;
-      const userGrowth = previousPeriodUsers > 0 
+      const userGrowth = previousPeriodUsers > 0
         ? ((newUsers / previousPeriodUsers) * 100).toFixed(1)
         : '0.0';
-      
+
       // Total Revenue (from approved recharges)
       const revenueResult = await db.collection('recharges').aggregate([
         {
@@ -67,12 +67,12 @@ module.exports = function(app, db) {
         }
       ]).toArray();
       const totalRevenue = revenueResult.length > 0 ? revenueResult[0].total : 0;
-      
+
       // Previous period revenue for comparison
       const previousStartDate = new Date(startDate);
       const daysDiff = Math.floor((now - startDate) / (1000 * 60 * 60 * 24));
       previousStartDate.setDate(previousStartDate.getDate() - daysDiff);
-      
+
       const previousRevenueResult = await db.collection('recharges').aggregate([
         {
           $match: {
@@ -91,11 +91,11 @@ module.exports = function(app, db) {
       const revenueGrowth = previousRevenue > 0
         ? (((totalRevenue - previousRevenue) / previousRevenue) * 100).toFixed(1)
         : totalRevenue > 0 ? '100.0' : '0.0';
-      
+
       // Total Orders (placeholder for now)
       const totalOrders = 0;
       const orderGrowth = '0.0';
-      
+
       // Pending Withdrawals
       const pendingWithdrawalsResult = await db.collection('recharges').aggregate([
         {
@@ -110,10 +110,10 @@ module.exports = function(app, db) {
           }
         }
       ]).toArray();
-      const pendingWithdrawals = pendingWithdrawalsResult.length > 0 
-        ? pendingWithdrawalsResult[0].total 
+      const pendingWithdrawals = pendingWithdrawalsResult.length > 0
+        ? pendingWithdrawalsResult[0].total
         : 0;
-      
+
       res.json({
         success: true,
         data: {
@@ -141,9 +141,9 @@ module.exports = function(app, db) {
       });
     } catch (error) {
       console.error('Dashboard stats error:', error);
-      res.status(500).json({ 
+      res.status(500).json({
         success: false,
-        error: error.message 
+        error: error.message
       });
     }
   });
@@ -155,7 +155,7 @@ module.exports = function(app, db) {
       const activeUsers = await db.collection('users').countDocuments({
         balance: { $gt: 0 }
       });
-      
+
       // Completed Today (approved recharges today)
       const today = new Date();
       today.setHours(0, 0, 0, 0);
@@ -163,17 +163,17 @@ module.exports = function(app, db) {
         status: 'approved',
         approvedAt: { $gte: today }
       });
-      
+
       // Pending KYC (users with pending KYC status)
       const pendingKYC = await db.collection('users').countDocuments({
         kycStatus: 'pending'
       });
-      
+
       // VIP Members
       const vipMembers = await db.collection('users').countDocuments({
         vipTier: { $ne: 'Regular' }
       });
-      
+
       res.json({
         success: true,
         data: {
@@ -185,9 +185,9 @@ module.exports = function(app, db) {
       });
     } catch (error) {
       console.error('Quick stats error:', error);
-      res.status(500).json({ 
+      res.status(500).json({
         success: false,
-        error: error.message 
+        error: error.message
       });
     }
   });
@@ -196,13 +196,13 @@ module.exports = function(app, db) {
   app.get('/api/admin/dashboard/revenue-chart', async (req, res) => {
     try {
       const { timeRange = '7d' } = req.query;
-      
+
       // Calculate date range
       const now = new Date();
       let startDate = new Date();
       let days = 7;
-      
-      switch(timeRange) {
+
+      switch (timeRange) {
         case '24h':
           startDate.setHours(now.getHours() - 24);
           days = 7;
@@ -223,7 +223,7 @@ module.exports = function(app, db) {
           startDate.setDate(now.getDate() - 7);
           days = 7;
       }
-      
+
       // Get revenue data grouped by day
       const revenueData = await db.collection('recharges').aggregate([
         {
@@ -244,33 +244,33 @@ module.exports = function(app, db) {
           $sort: { _id: 1 }
         }
       ]).toArray();
-      
+
       // Create a map of dates to revenue
       const revenueMap = {};
       revenueData.forEach(item => {
         revenueMap[item._id] = item.revenue;
       });
-      
+
       // Generate array for last N days
       const chartData = [];
       const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-      
+
       for (let i = days - 1; i >= 0; i--) {
         const date = new Date();
         date.setDate(date.getDate() - i);
         const dateStr = date.toISOString().split('T')[0];
         const dayName = dayNames[date.getDay()];
-        
+
         chartData.push({
           day: timeRange === '24h' ? `${date.getHours()}:00` : dayName,
           date: dateStr,
           revenue: revenueMap[dateStr] || 0
         });
       }
-      
+
       // Calculate total revenue
       const totalRevenue = chartData.reduce((sum, item) => sum + item.revenue, 0);
-      
+
       // Calculate growth percentage
       const firstHalf = chartData.slice(0, Math.floor(chartData.length / 2));
       const secondHalf = chartData.slice(Math.floor(chartData.length / 2));
@@ -279,7 +279,7 @@ module.exports = function(app, db) {
       const growth = firstHalfTotal > 0
         ? (((secondHalfTotal - firstHalfTotal) / firstHalfTotal) * 100).toFixed(1)
         : secondHalfTotal > 0 ? '100.0' : '0.0';
-      
+
       res.json({
         success: true,
         data: {
@@ -290,9 +290,9 @@ module.exports = function(app, db) {
       });
     } catch (error) {
       console.error('Revenue chart error:', error);
-      res.status(500).json({ 
+      res.status(500).json({
         success: false,
-        error: error.message 
+        error: error.message
       });
     }
   });
@@ -301,7 +301,7 @@ module.exports = function(app, db) {
   app.get('/api/admin/dashboard/recent-activity', async (req, res) => {
     try {
       const { limit = 10 } = req.query;
-      
+
       // Get recent recharge activities
       const recharges = await db.collection('recharges').aggregate([
         {
@@ -343,7 +343,7 @@ module.exports = function(app, db) {
           }
         }
       ]).toArray();
-      
+
       // Format activities
       const activities = recharges.map(item => ({
         id: item._id.toString(),
@@ -354,16 +354,16 @@ module.exports = function(app, db) {
         status: item.status,
         time: formatTimeAgo(item.time)
       }));
-      
+
       res.json({
         success: true,
         data: activities
       });
     } catch (error) {
       console.error('Recent activity error:', error);
-      res.status(500).json({ 
+      res.status(500).json({
         success: false,
-        error: error.message 
+        error: error.message
       });
     }
   });

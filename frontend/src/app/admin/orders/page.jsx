@@ -136,11 +136,10 @@ export default function OrderManagement() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2 rounded-lg font-semibold text-sm transition-all ${
-                activeTab === tab.id
+              className={`px-4 py-2 rounded-lg font-semibold text-sm transition-all ${activeTab === tab.id
                   ? 'bg-gradient-to-r from-purple-500 to-blue-500 text-white'
                   : 'text-gray-600 hover:bg-gray-100'
-              }`}
+                }`}
             >
               {tab.label}
               <span className="ml-2 text-xs opacity-75">({tab.count})</span>
