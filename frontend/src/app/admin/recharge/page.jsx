@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
 import {
   Search,
   CheckCircle,
@@ -88,9 +89,7 @@ export default function RechargeManagement() {
     }
   };
 
-  const handleApprove = async (rechargeId) => {
-    if (!confirm('Are you sure you want to approve this recharge request?')) return;
-
+  const executeApprove = async (rechargeId) => {
     setActionLoading(true);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -106,23 +105,50 @@ export default function RechargeManagement() {
       const result = await response.json();
 
       if (result.success) {
-        alert(`✅ Recharge approved! New balance: $${result.data.newBalance}`);
+        toast.success(`Recharge approved! New balance: $${result.data.newBalance}`);
         fetchRecharges();
         fetchStats();
       } else {
-        alert(`❌ ${result.message || 'Failed to approve recharge'}`);
+        toast.error(result.message || 'Failed to approve recharge');
       }
     } catch (error) {
       console.error('Approve error:', error);
-      alert('❌ An error occurred while approving');
+      toast.error('An error occurred while approving');
     } finally {
       setActionLoading(false);
     }
   };
 
+  const handleApprove = (rechargeId) => {
+    toast((t) => (
+      <div className="flex flex-col gap-2">
+        <span className="text-white font-medium">Are you sure you want to approve this recharge request?</span>
+        <div className="flex justify-end gap-2 mt-1">
+          <button
+            onClick={() => toast.dismiss(t.id)}
+            className="px-3 py-1.5 text-xs font-semibold text-gray-300 bg-zinc-700 hover:bg-zinc-600 rounded-lg transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => {
+              toast.dismiss(t.id);
+              executeApprove(rechargeId);
+            }}
+            className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition-colors"
+          >
+            Approve
+          </button>
+        </div>
+      </div>
+    ), {
+      duration: 10000,
+    });
+  };
+
   const handleReject = async (rechargeId) => {
     if (!rejectReason.trim()) {
-      alert('Please enter a rejection reason');
+      toast.error('Please enter a rejection reason');
       return;
     }
 
@@ -142,18 +168,18 @@ export default function RechargeManagement() {
       const result = await response.json();
 
       if (result.success) {
-        alert('✅ Recharge request rejected');
+        toast.success('Recharge request rejected');
         setShowModal(false);
         setRejectReason('');
         setSelectedRecharge(null);
         fetchRecharges();
         fetchStats();
       } else {
-        alert(`❌ ${result.message || 'Failed to reject recharge'}`);
+        toast.error(result.message || 'Failed to reject recharge');
       }
     } catch (error) {
       console.error('Reject error:', error);
-      alert('❌ An error occurred while rejecting');
+      toast.error('An error occurred while rejecting');
     } finally {
       setActionLoading(false);
     }

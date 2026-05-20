@@ -9,7 +9,7 @@ export default function ProductLibrary() {
   const [error, setError] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  
+
   const [formData, setFormData] = useState({
     id: null,
     name: '',
@@ -84,10 +84,10 @@ export default function ProductLibrary() {
     e.preventDefault();
     setSaving(true);
     try {
-      const url = formData.id 
+      const url = formData.id
         ? `http://localhost:5000/api/admin/products/${formData.id}`
         : `http://localhost:5000/api/admin/products`;
-      
+
       const method = formData.id ? 'PUT' : 'POST';
 
       const res = await fetch(url, {
@@ -239,7 +239,7 @@ export default function ProductLibrary() {
                 <X size={24} />
               </button>
             </div>
-            
+
             <form onSubmit={handleSubmit} className="p-5">
               <div className="space-y-4">
                 <div>
@@ -248,12 +248,12 @@ export default function ProductLibrary() {
                     type="text"
                     required
                     value={formData.name}
-                    onChange={(e) => setFormData({...formData, name: e.target.value})}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     className="w-full px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                     placeholder="e.g. Wireless Mouse"
                   />
                 </div>
-                
+
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Product Image</label>
                   <div className="flex items-center gap-4">
@@ -283,7 +283,7 @@ export default function ProductLibrary() {
                       type="number"
                       step="0.01"
                       value={formData.orderAmount}
-                      onChange={(e) => setFormData({...formData, orderAmount: e.target.value})}
+                      onChange={(e) => setFormData({ ...formData, orderAmount: e.target.value })}
                       className="w-full px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                       placeholder="0.00"
                     />
@@ -294,7 +294,7 @@ export default function ProductLibrary() {
                       type="number"
                       step="0.01"
                       value={formData.commission}
-                      onChange={(e) => setFormData({...formData, commission: e.target.value})}
+                      onChange={(e) => setFormData({ ...formData, commission: e.target.value })}
                       className="w-full px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                       placeholder="0.00"
                     />
@@ -306,7 +306,7 @@ export default function ProductLibrary() {
                   <select
                     required
                     value={formData.vipTier}
-                    onChange={(e) => setFormData({...formData, vipTier: e.target.value})}
+                    onChange={(e) => setFormData({ ...formData, vipTier: e.target.value })}
                     className="w-full px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     {[1, 2, 3, 4, 5, 6, 7, 8].map(num => (
