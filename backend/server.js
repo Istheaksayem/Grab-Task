@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const { MongoClient, ObjectId } = require('mongodb');
 const bcrypt = require('bcryptjs');
+const nodemailer = require('nodemailer');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -52,9 +53,148 @@ async function connectDB() {
 // Export db for use in routes
 const getDB = () => db;
 
+// In-memory OTP store: email -> { otp, expiresAt, verified }
+const otpStore = new Map();
+const OTP_EXPIRY_MS = 5 * 60 * 1000;
+
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function normalizeEmail(email) {
+  return String(email).trim().toLowerCase();
+}
+
+function generateOtp() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+const mailTransporter = nodemailer.createTransport({
+  service: 'gmail',
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASS,
+  },
+});
+
 // ============================================
 // AUTHENTICATION ROUTES
 // ============================================
+
+// POST send OTP to email
+app.post('/api/auth/send-otp', async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email is required',
+      });
+    }
+
+    const normalizedEmail = normalizeEmail(email);
+
+    if (!emailRegex.test(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid email format',
+      });
+    }
+
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+      return res.status(500).json({
+        success: false,
+        message: 'Email service is not configured',
+      });
+    }
+
+    const existingUser = await db.collection('users').findOne({ email: normalizedEmail });
+    if (existingUser) {
+      return res.status(400).json({
+        success: false,
+        message: 'User already exists with this email',
+      });
+    }
+
+    const otp = generateOtp();
+    const expiresAt = Date.now() + OTP_EXPIRY_MS;
+
+    otpStore.set(normalizedEmail, { otp, expiresAt, verified: false });
+
+    await mailTransporter.sendMail({
+      from: process.env.EMAIL_USER,
+      to: normalizedEmail,
+      subject: 'Your GrabTask verification code',
+      text: `Your verification code is ${otp}. It expires in 5 minutes.`,
+      html: `<p>Your verification code is <strong>${otp}</strong>.</p><p>It expires in 5 minutes.</p>`,
+    });
+
+    res.json({
+      success: true,
+      message: 'OTP sent to your email',
+    });
+  } catch (error) {
+    console.error('Send OTP error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to send OTP',
+      error: error.message,
+    });
+  }
+});
+
+// POST verify OTP
+app.post('/api/auth/verify-otp', async (req, res) => {
+  try {
+    const { email, otp } = req.body;
+
+    if (!email || !otp) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email and OTP are required',
+      });
+    }
+
+    const normalizedEmail = normalizeEmail(email);
+    const record = otpStore.get(normalizedEmail);
+
+    if (!record) {
+      return res.status(400).json({
+        success: false,
+        message: 'No OTP found for this email. Please request a new one.',
+      });
+    }
+
+    if (Date.now() > record.expiresAt) {
+      otpStore.delete(normalizedEmail);
+      return res.status(400).json({
+        success: false,
+        message: 'OTP has expired. Please request a new one.',
+      });
+    }
+
+    if (String(otp).trim() !== record.otp) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid OTP',
+      });
+    }
+
+    record.verified = true;
+    otpStore.set(normalizedEmail, record);
+
+    res.json({
+      success: true,
+      message: 'Email verified successfully',
+    });
+  } catch (error) {
+    console.error('Verify OTP error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to verify OTP',
+      error: error.message,
+    });
+  }
+});
 
 // POST register new user
 app.post('/api/auth/register', async (req, res) => {
@@ -69,12 +209,29 @@ app.post('/api/auth/register', async (req, res) => {
       });
     }
 
+    const normalizedEmail = normalizeEmail(email);
+
     // Email validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!emailRegex.test(normalizedEmail)) {
       return res.status(400).json({
         success: false,
         message: 'Invalid email format'
+      });
+    }
+
+    const otpRecord = otpStore.get(normalizedEmail);
+    if (!otpRecord?.verified) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please verify your email with OTP before registering',
+      });
+    }
+
+    if (Date.now() > otpRecord.expiresAt) {
+      otpStore.delete(normalizedEmail);
+      return res.status(400).json({
+        success: false,
+        message: 'Email verification has expired. Please verify your email again.',
       });
     }
 
@@ -87,7 +244,7 @@ app.post('/api/auth/register', async (req, res) => {
     }
 
     // Check if user already exists
-    const existingUser = await db.collection('users').findOne({ email });
+    const existingUser = await db.collection('users').findOne({ email: normalizedEmail });
     if (existingUser) {
       return res.status(400).json({
         success: false,
@@ -109,10 +266,11 @@ app.post('/api/auth/register', async (req, res) => {
 
     // Create new user
     const newUser = {
-      email,
+      email: normalizedEmail,
       password: hashedPassword,
       invitationCode,
-      name: email.split('@')[0], // Default name from email
+      emailVerified: true,
+      name: normalizedEmail.split('@')[0], // Default name from email
       phone: '',
       balance: 0,
       vipTier: 'Regular',
@@ -124,6 +282,7 @@ app.post('/api/auth/register', async (req, res) => {
     };
 
     const result = await db.collection('users').insertOne(newUser);
+    otpStore.delete(normalizedEmail);
 
     res.status(201).json({
       success: true,

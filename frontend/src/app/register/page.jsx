@@ -26,23 +26,118 @@ export default function RegisterPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
-  
+
+  const [otpSent, setOtpSent] = useState(false)
+  const [otpVerified, setOtpVerified] = useState(false)
+  const [otp, setOtp] = useState('')
+  const [otpMessage, setOtpMessage] = useState('')
+  const [otpError, setOtpError] = useState('')
+  const [sendingOtp, setSendingOtp] = useState(false)
+  const [verifyingOtp, setVerifyingOtp] = useState(false)
+
   const {
     register,
     handleSubmit,
+    watch,
+    trigger,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(registerSchema),
   })
 
+  const emailValue = watch('email')
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
+
+  const resetOtpState = () => {
+    setOtpSent(false)
+    setOtpVerified(false)
+    setOtp('')
+    setOtpMessage('')
+    setOtpError('')
+  }
+
+  const handleSendOtp = async () => {
+    setOtpError('')
+    setOtpMessage('')
+
+    const isEmailValid = await trigger('email')
+    if (!isEmailValid) return
+
+    try {
+      setSendingOtp(true)
+      setOtpVerified(false)
+      setOtp('')
+      setOtpMessage('')
+      setOtpError('')
+
+      const response = await fetch(`${apiUrl}/api/auth/send-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailValue }),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        setOtpError(result.message || 'Failed to send OTP')
+        return
+      }
+
+      setOtpSent(true)
+      setOtpMessage('OTP sent to your email. It expires in 5 minutes.')
+    } catch (err) {
+      console.error('Send OTP error:', err)
+      setOtpError('Failed to send OTP. Please try again.')
+    } finally {
+      setSendingOtp(false)
+    }
+  }
+
+  const handleVerifyOtp = async () => {
+    setOtpError('')
+    setOtpMessage('')
+
+    if (!otp || otp.length !== 6) {
+      setOtpError('Please enter the 6-digit OTP')
+      return
+    }
+
+    try {
+      setVerifyingOtp(true)
+
+      const response = await fetch(`${apiUrl}/api/auth/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailValue, otp }),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        setOtpError(result.message || 'Invalid OTP')
+        return
+      }
+
+      setOtpVerified(true)
+      setOtpMessage('Email verified successfully. You can now register.')
+    } catch (err) {
+      console.error('Verify OTP error:', err)
+      setOtpError('Failed to verify OTP. Please try again.')
+    } finally {
+      setVerifyingOtp(false)
+    }
+  }
+
   const onSubmit = async (data) => {
+    if (!otpVerified) {
+      setError('Please verify your email with OTP before registering')
+      return
+    }
+
     try {
       setError('')
       setSuccess(false)
-      
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-      
-      // Call backend registration API
+
       const response = await fetch(`${apiUrl}/api/auth/register`, {
         method: 'POST',
         headers: {
@@ -62,16 +157,13 @@ export default function RegisterPage() {
         return
       }
 
-      // Show success message
       setSuccess(true)
-      
-      // Redirect to login after 2 seconds
+
       setTimeout(() => {
         router.push('/login')
       }, 2000)
-      
-    } catch (error) {
-      console.error('Registration error:', error)
+    } catch (err) {
+      console.error('Registration error:', err)
       setError('An error occurred during registration')
     }
   }
@@ -79,7 +171,6 @@ export default function RegisterPage() {
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-8" style={{ background: 'var(--bg-main)' }}>
       <div className="w-full max-w-md space-y-8">
-        {/* Header with Gradient */}
         <div className="text-center">
           <div className="inline-block bg-gradient-success rounded-2xl px-6 py-3 mb-4">
             <h1 className="text-3xl font-bold tracking-tight" style={{ color: 'var(--text-white)' }}>
@@ -91,38 +182,34 @@ export default function RegisterPage() {
           </p>
         </div>
 
-        {/* Form Card */}
         <div className="card">
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            {/* Error Message */}
             {error && (
-              <div 
+              <div
                 className="p-3 rounded-lg text-sm"
-                style={{ 
+                style={{
                   backgroundColor: 'rgba(239, 68, 68, 0.1)',
                   color: 'var(--color-danger)',
-                  border: '1px solid var(--color-danger)'
+                  border: '1px solid var(--color-danger)',
                 }}
               >
                 {error}
               </div>
             )}
 
-            {/* Success Message */}
             {success && (
-              <div 
+              <div
                 className="p-3 rounded-lg text-sm"
-                style={{ 
+                style={{
                   backgroundColor: 'rgba(22, 163, 74, 0.1)',
                   color: 'var(--color-success)',
-                  border: '1px solid var(--color-success)'
+                  border: '1px solid var(--color-success)',
                 }}
               >
                 Registration successful! Redirecting to login...
               </div>
             )}
 
-            {/* Email Field */}
             <div>
               <label
                 htmlFor="email"
@@ -131,26 +218,41 @@ export default function RegisterPage() {
               >
                 Email Address
               </label>
-              <input
-                {...register('email')}
-                type="email"
-                id="email"
-                className="w-full px-4 py-3 rounded-lg border transition-all focus:outline-none focus:ring-2"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border-light)',
-                  color: 'var(--text-primary)',
-                }}
-                placeholder="you@example.com"
-                onFocus={(e) => {
-                  e.target.style.borderColor = 'var(--color-success)'
-                  e.target.style.boxShadow = '0 0 0 3px rgba(22, 163, 74, 0.1)'
-                }}
-                onBlur={(e) => {
-                  e.target.style.borderColor = 'var(--border-light)'
-                  e.target.style.boxShadow = 'none'
-                }}
-              />
+              <div className="flex gap-2">
+                <input
+                  {...register('email', {
+                    onChange: () => {
+                      if (otpSent || otpVerified) resetOtpState()
+                    },
+                  })}
+                  type="email"
+                  id="email"
+                  disabled={otpVerified}
+                  className="flex-1 px-4 py-3 rounded-lg border transition-all focus:outline-none focus:ring-2"
+                  style={{
+                    backgroundColor: 'var(--bg-card)',
+                    borderColor: 'var(--border-light)',
+                    color: 'var(--text-primary)',
+                  }}
+                  placeholder="you@example.com"
+                  onFocus={(e) => {
+                    e.target.style.borderColor = 'var(--color-success)'
+                    e.target.style.boxShadow = '0 0 0 3px rgba(22, 163, 74, 0.1)'
+                  }}
+                  onBlur={(e) => {
+                    e.target.style.borderColor = 'var(--border-light)'
+                    e.target.style.boxShadow = 'none'
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleSendOtp}
+                  disabled={sendingOtp || otpVerified}
+                  className="btn btn-gradient-success px-4 py-3 text-sm whitespace-nowrap shrink-0"
+                >
+                  {sendingOtp ? 'Sending...' : otpSent ? 'Resend OTP' : 'Send OTP'}
+                </button>
+              </div>
               {errors.email && (
                 <p className="mt-2 text-sm" style={{ color: 'var(--color-danger)' }}>
                   {errors.email.message}
@@ -158,7 +260,77 @@ export default function RegisterPage() {
               )}
             </div>
 
-            {/* Password Field */}
+            {otpSent && !otpVerified && (
+              <div>
+                <label
+                  htmlFor="otp"
+                  className="block text-sm font-medium mb-2"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  Verification Code
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    id="otp"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className="flex-1 px-4 py-3 rounded-lg border transition-all focus:outline-none focus:ring-2 tracking-widest"
+                    style={{
+                      backgroundColor: 'var(--bg-card)',
+                      borderColor: 'var(--border-light)',
+                      color: 'var(--text-primary)',
+                    }}
+                    placeholder="000000"
+                    onFocus={(e) => {
+                      e.target.style.borderColor = 'var(--color-success)'
+                      e.target.style.boxShadow = '0 0 0 3px rgba(22, 163, 74, 0.1)'
+                    }}
+                    onBlur={(e) => {
+                      e.target.style.borderColor = 'var(--border-light)'
+                      e.target.style.boxShadow = 'none'
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleVerifyOtp}
+                    disabled={verifyingOtp || otp.length !== 6}
+                    className="btn btn-gradient-success px-4 py-3 text-sm whitespace-nowrap shrink-0"
+                  >
+                    {verifyingOtp ? 'Verifying...' : 'Verify OTP'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {otpMessage && (
+              <div
+                className="p-3 rounded-lg text-sm"
+                style={{
+                  backgroundColor: 'rgba(22, 163, 74, 0.1)',
+                  color: 'var(--color-success)',
+                  border: '1px solid var(--color-success)',
+                }}
+              >
+                {otpMessage}
+              </div>
+            )}
+
+            {otpError && (
+              <div
+                className="p-3 rounded-lg text-sm"
+                style={{
+                  backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                  color: 'var(--color-danger)',
+                  border: '1px solid var(--color-danger)',
+                }}
+              >
+                {otpError}
+              </div>
+            )}
+
             <div>
               <label
                 htmlFor="password"
@@ -214,7 +386,6 @@ export default function RegisterPage() {
               )}
             </div>
 
-            {/* Confirm Password Field */}
             <div>
               <label
                 htmlFor="confirmPassword"
@@ -270,7 +441,6 @@ export default function RegisterPage() {
               )}
             </div>
 
-            {/* Invitation Code Field */}
             <div>
               <label
                 htmlFor="invitationCode"
@@ -306,11 +476,10 @@ export default function RegisterPage() {
               )}
             </div>
 
-            {/* Submit Button */}
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="btn btn-gradient-success w-full py-3 text-base mt-6"
+              disabled={isSubmitting || !otpVerified}
+              className="btn btn-gradient-success w-full py-3 text-base mt-6 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting ? (
                 <span className="flex items-center justify-center gap-2">
@@ -322,10 +491,14 @@ export default function RegisterPage() {
               )}
             </button>
 
-            {/* Divider */}
+            {!otpVerified && (
+              <p className="text-center text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Verify your email with OTP to enable registration
+              </p>
+            )}
+
             <div className="divider"></div>
 
-            {/* Link to Login */}
             <p className="text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
               Already have an account?{' '}
               <Link
