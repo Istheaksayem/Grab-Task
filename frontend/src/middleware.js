@@ -52,7 +52,7 @@ export async function middleware(request) {
   }
 
   // Protected user routes
-  const protectedRoutes = ['/home', '/dashboard', '/user', '/grab', '/order', '/referral', '/service', '/vip-benefits', '/recharge', '/withdraw'];
+  const protectedRoutes = ['/home', '/dashboard', '/user', '/grab', '/task', '/order', '/referral', '/service', '/vip-benefits', '/recharge', '/withdraw'];
   const isProtectedRoute = protectedRoutes.some(route => pathname.startsWith(route));
 
   // If user is not authenticated and trying to access protected route

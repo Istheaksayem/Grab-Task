@@ -1,329 +1,156 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import BottomNavbar from '@/components/BottomNavbar'
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
+import { useSession } from 'next-auth/react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 export default function GrabPage() {
-  const { data: session, status } = useSession()
   const router = useRouter()
-  const [selectedVIP, setSelectedVIP] = useState('All')
-  const [loading, setLoading] = useState(true)
-  const [balance, setBalance] = useState(0)
-  const [userVIPLevel, setUserVIPLevel] = useState(null)
+  const { data: session, status } = useSession()
   const [platforms, setPlatforms] = useState([])
 
   useEffect(() => {
-    if (!session?.user?.id) {
-      setLoading(false)
-      return
-    }
-
-    ;(async () => {
-      try {
-        setLoading(true)
-        const res = await fetch(`${API_URL}/api/tasks/${session.user.id}/platforms`)
-        const json = await res.json()
-        if (json.success) {
-          setBalance(json.data.balance)
-          setUserVIPLevel(json.data.userVipLevel)
-          setPlatforms(json.data.platforms)
-        }
-      } catch (err) {
-        console.error('Failed to load platforms:', err)
-      } finally {
-        setLoading(false)
+    // Define available platforms
+    const availablePlatforms = [
+      {
+        id: 1,
+        name: 'Amazon',
+        vipLevel: 'VIP 1',
+        minBalance: 20,
+        maxBalance: 498,
+        balanceLabel: '20 USDT - 498 USDT',
+        commission: '4%',
+        color: 'from-orange-500 to-red-500'
+      },
+      {
+        id: 2,
+        name: 'Alibaba',
+        vipLevel: 'VIP 2',
+        minBalance: 499,
+        maxBalance: 899,
+        balanceLabel: '499 USDT - 899 USDT',
+        commission: '8%',
+        color: 'from-blue-500 to-purple-500'
+      },
+      {
+        id: 3,
+        name: 'AliExpress',
+        vipLevel: 'VIP 3',
+        minBalance: 899,
+        maxBalance: Infinity,
+        balanceLabel: '>= 899 USDT',
+        commission: '12%',
+        color: 'from-green-500 to-teal-500'
       }
-    })()
-  }, [session?.user?.id])
+    ]
 
-  const vipLevels = ['All', 'VIP 1', 'VIP 2', 'VIP 3']
-
-  const filteredPlatforms =
-    selectedVIP === 'All'
-      ? platforms
-      : platforms.filter((p) => p.vipLevel === selectedVIP)
+    setPlatforms(availablePlatforms)
+  }, [])
 
   const handlePlatformClick = (platform) => {
-    if (!session) {
-      router.push('/login')
-      return
-    }
-
-    if (!platform.accessible) {
-      alert(
-        `You need balance ${platform.balanceLabel} to access ${platform.name}. Your balance: $${balance.toFixed(2)}`
-      )
-      return
-    }
-
-    router.push(
-      `/task?platform=${encodeURIComponent(platform.name)}&vipLevel=${encodeURIComponent(platform.vipLevel)}`
-    )
+    router.push(`/task?platform=${encodeURIComponent(platform.name)}&vipLevel=${encodeURIComponent(platform.vipLevel)}`)
   }
 
-  const getVIPBadgeColor = (vipLevel) => {
-    if (vipLevel === 'VIP 1') return 'var(--color-warning)'
-    if (vipLevel === 'VIP 2') return 'var(--color-secondary)'
-    if (vipLevel === 'VIP 3') return 'var(--color-primary)'
-    return 'var(--color-warning)'
-  }
-
-  if (status === 'loading' || (session && loading)) {
+  if (status === 'loading') {
     return (
-      <div
-        style={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'var(--bg-main)',
-        }}
-      >
+      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-main)' }}>
         <div className="spinner" />
       </div>
     )
   }
 
+  if (!session) {
+    router.push('/login')
+    return null
+  }
+
+  const userBalance = session?.user?.balance || 0
+
   return (
-    <div style={{ minHeight: '100vh', paddingBottom: '6rem', background: 'var(--bg-main)' }}>
-      <div
-        style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 20,
-          background: 'var(--bg-card)',
-          boxShadow: 'var(--shadow-sm)',
-        }}
-      >
-        <div style={{ padding: 'var(--spacing-lg)' }}>
-          <h1
-            style={{
-              fontSize: '1.5rem',
-              fontWeight: 700,
-              color: 'var(--text-primary)',
-              margin: 0,
-            }}
+    <div className="min-h-screen font-sans" style={{ background: 'var(--bg-main)' }}>
+      {/* Header */}
+      <div className="bg-gradient-primary text-white pb-16">
+        <div className="flex items-center justify-between p-4 relative">
+          <button
+            onClick={() => router.push('/home')}
+            className="p-1 z-10 hover:bg-white/10 rounded-full transition-colors"
           >
-            Grab
-          </h1>
-          {session && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 'var(--spacing-sm)',
-                marginTop: 'var(--spacing-sm)',
-                flexWrap: 'wrap',
-              }}
-            >
-              {userVIPLevel && (
-                <>
-                  <span style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
-                    Your Level:
-                  </span>
-                  <span
-                    style={{
-                      background: getVIPBadgeColor(userVIPLevel),
-                      color: 'var(--text-white)',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      padding: '0.25rem 0.75rem',
-                      borderRadius: 'var(--radius-full)',
-                    }}
-                  >
-                    {userVIPLevel}
-                  </span>
-                </>
-              )}
-              <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--color-success)' }}>
-                ${balance.toFixed(2)} USDT
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            gap: 'var(--spacing-sm)',
-            padding: '0 var(--spacing-lg) var(--spacing-lg)',
-            overflowX: 'auto',
-            background: 'var(--text-primary)',
-          }}
-        >
-          {vipLevels.map((level) => (
-            <button
-              key={level}
-              onClick={() => setSelectedVIP(level)}
-              style={{
-                padding: 'var(--spacing-sm) var(--spacing-lg)',
-                borderRadius: 'var(--radius-md)',
-                fontWeight: 600,
-                fontSize: '0.875rem',
-                whiteSpace: 'nowrap',
-                border: 'none',
-                cursor: 'pointer',
-                background: selectedVIP === level ? 'var(--bg-card)' : 'transparent',
-                color: selectedVIP === level ? 'var(--text-primary)' : 'var(--text-muted)',
-              }}
-            >
-              {level}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div
-        style={{
-          maxWidth: '1200px',
-          margin: '0 auto',
-          padding: 'var(--spacing-md)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 'var(--spacing-md)',
-        }}
-      >
-        {filteredPlatforms.map((platform) => {
-          const isAccessible = platform.accessible
-          const isLocked = !isAccessible && session
-
-          return (
-            <div
-              key={platform.id}
-              onClick={() => handlePlatformClick(platform)}
-              style={{
-                background: 'var(--bg-card)',
-                borderRadius: 'var(--radius-lg)',
-                padding: 'var(--spacing-lg)',
-                boxShadow: 'var(--shadow-sm)',
-                border: isAccessible
-                  ? '2px solid var(--color-success)'
-                  : '1px solid var(--border-light)',
-                opacity: isLocked ? 0.6 : 1,
-                cursor: 'pointer',
-                position: 'relative',
-              }}
-            >
-              {isLocked && (
-                <div style={{ position: 'absolute', top: 'var(--spacing-sm)', right: 'var(--spacing-sm)' }}>
-                  <span style={{ fontSize: '1.5rem' }}>🔒</span>
-                </div>
-              )}
-
-              {isAccessible && (
-                <div style={{ position: 'absolute', top: 'var(--spacing-sm)', right: 'var(--spacing-sm)' }}>
-                  <span
-                    style={{
-                      background: 'var(--color-success)',
-                      color: 'var(--text-white)',
-                      fontSize: '0.7rem',
-                      padding: '0.25rem 0.5rem',
-                      borderRadius: 'var(--radius-full)',
-                      fontWeight: 600,
-                    }}
-                  >
-                    ✓ Available
-                  </span>
-                </div>
-              )}
-
-              {selectedVIP === 'All' && (
-                <div style={{ marginBottom: 'var(--spacing-md)' }}>
-                  <span
-                    style={{
-                      background: getVIPBadgeColor(platform.vipLevel),
-                      color: 'var(--text-white)',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      padding: '0.25rem 0.75rem',
-                      borderRadius: 'var(--radius-full)',
-                    }}
-                  >
-                    {platform.vipLevel}
-                  </span>
-                </div>
-              )}
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-md)' }}>
-                <div
-                  style={{
-                    width: 64,
-                    height: 64,
-                    borderRadius: 'var(--radius-lg)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '2rem',
-                    background:
-                      platform.vipLevel === 'VIP 1'
-                        ? 'var(--color-recharge)'
-                        : platform.vipLevel === 'VIP 2'
-                          ? 'var(--color-team)'
-                          : 'var(--color-danger)',
-                  }}
-                >
-                  {platform.name === 'Amazon' ? '🛒' : platform.name === 'Alibaba' ? '🟠' : '😊'}
-                </div>
-                <div style={{ flex: 1 }}>
-                  <h3
-                    style={{
-                      fontSize: '1.125rem',
-                      fontWeight: 700,
-                      marginBottom: '0.25rem',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    {platform.name}
-                  </h3>
-                  <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
-                    Required balance: {platform.balanceLabel}
-                  </p>
-                  <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--color-success)' }}>
-                    Commission: {platform.commission}
-                  </span>
-                </div>
-              </div>
-
-              {isLocked && (
-                <p
-                  style={{
-                    fontSize: '0.75rem',
-                    color: 'var(--color-danger)',
-                    marginTop: 'var(--spacing-md)',
-                    marginBottom: 0,
-                  }}
-                >
-                  🔒 Your balance ${balance.toFixed(2)} does not fit this range
-                </p>
-              )}
-            </div>
-          )
-        })}
-
-        {!session && (
-          <div
-            style={{
-              background: 'var(--bg-card)',
-              borderRadius: 'var(--radius-lg)',
-              padding: 'var(--spacing-lg)',
-              textAlign: 'center',
-            }}
-          >
-            <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--spacing-md)' }}>
-              Login to access platforms
-            </p>
-            <button onClick={() => router.push('/login')} className="btn btn-gradient-primary">
-              Login Now
-            </button>
+            <ChevronLeft size={24} />
+          </button>
+          <div className="absolute left-0 right-0 text-center text-lg font-semibold">
+            Grab Orders
           </div>
-        )}
+          <div className="w-6 z-10" />
+        </div>
+
+        <div className="px-6 pt-4 pb-12">
+          <div className="text-sm opacity-90 mb-1">Your Balance:</div>
+          <div className="text-3xl font-bold">
+            {Number(userBalance).toFixed(4)} USDT
+          </div>
+        </div>
       </div>
 
-      <BottomNavbar />
+      {/* Main Content */}
+      <div className="px-4 -mt-12">
+        <div className="card mb-6">
+          <h2 className="text-lg font-bold mb-4" style={{ color: 'var(--text-primary)' }}>
+            Select Platform
+          </h2>
+          <p className="text-sm mb-6" style={{ color: 'var(--text-secondary)' }}>
+            Choose a platform based on your balance and VIP level
+          </p>
+
+          <div className="space-y-4">
+            {platforms.map((platform) => {
+              const isAccessible = userBalance >= platform.minBalance && userBalance <= platform.maxBalance
+              
+              return (
+                <button
+                  key={platform.id}
+                  onClick={() => handlePlatformClick(platform)}
+                  disabled={!isAccessible}
+                  className={`w-full p-4 rounded-xl transition-all ${
+                    isAccessible
+                      ? 'bg-gradient-to-r ' + platform.color + ' text-white shadow-lg hover:shadow-xl transform hover:scale-105'
+                      : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="text-left">
+                      <div className="text-xl font-bold mb-1">{platform.name}</div>
+                      <div className="text-sm opacity-90">{platform.vipLevel}</div>
+                      <div className="text-xs opacity-75 mt-1">
+                        Balance: {platform.balanceLabel}
+                      </div>
+                      <div className="text-xs opacity-75">
+                        Commission: {platform.commission}
+                      </div>
+                    </div>
+                    <ChevronRight size={24} />
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Info Card */}
+        <div className="card bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
+          <div className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+            <div className="font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
+              💡 How it works:
+            </div>
+            <ul className="space-y-1 text-xs">
+              <li>• Select a platform based on your balance</li>
+              <li>• Complete tasks to earn commission</li>
+              <li>• Higher VIP levels = Higher commission rates</li>
+              <li>• Withdraw your earnings anytime</li>
+            </ul>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
