@@ -4,7 +4,307 @@
 
 const { ObjectId } = require('mongodb');
 
+const PLACEHOLDER_IMAGE = '/placeholder-product.jpg';
+
+function isImageUrl(image) {
+  return typeof image === 'string' && /^https?:\/\//i.test(image);
+}
+
+const leanProductProjection = {
+  name: 1,
+  orderAmount: 1,
+  commission: 1,
+  vipTier: 1,
+  createdAt: 1,
+  hasImage: {
+    $and: [
+      { $ne: ['$image', null] },
+      { $ne: ['$image', ''] },
+      { $ne: ['$image', PLACEHOLDER_IMAGE] },
+    ],
+  },
+  image: {
+    $cond: {
+      if: {
+        $regexMatch: {
+          input: { $ifNull: ['$image', ''] },
+          regex: '^https?://',
+        },
+      },
+      then: '$image',
+      else: '$$REMOVE',
+    },
+  },
+};
+
+const productMetaProjection = {
+  _id: 1,
+  name: 1,
+  orderAmount: 1,
+  commission: 1,
+};
+
+function leanProductForTask(product) {
+  const id = product._id.toString();
+  const image = product.image;
+  const hasImage =
+    product.hasImage ??
+    (image && image !== PLACEHOLDER_IMAGE && !isImageUrl(image));
+
+  return {
+    id,
+    name: product.name,
+    image: isImageUrl(image) ? image : hasImage ? null : image || PLACEHOLDER_IMAGE,
+    hasImage: !!hasImage || isImageUrl(image),
+    unitPrice: product.orderAmount,
+    quantity: 1,
+  };
+}
+
+function leanTaskForResponse(task) {
+  return {
+    ...task,
+    products: (task.products || []).map((p) => {
+      const image = p.image;
+      const hasImage =
+        p.hasImage ??
+        (image && image !== PLACEHOLDER_IMAGE && !isImageUrl(image));
+
+      return {
+        ...p,
+        image: isImageUrl(image) ? image : hasImage ? null : image || PLACEHOLDER_IMAGE,
+        hasImage: !!hasImage || isImageUrl(image),
+      };
+    }),
+  };
+}
+
+function tasksNeedSync(userTasks, productMeta) {
+  if (!userTasks?.tasks?.length || !productMeta.length) {
+    return !userTasks?.tasks?.length;
+  }
+
+  const storedIds = userTasks.tasks.map((t) => t.id.toString()).sort().join(',');
+  const currentIds = productMeta.map((p) => p._id.toString()).sort().join(',');
+  if (storedIds !== currentIds) return true;
+
+  return productMeta.some((p) => {
+    const task = userTasks.tasks.find((t) => t.id.toString() === p._id.toString());
+    if (!task) return true;
+    const prod = task.products?.[0];
+    return (
+      task.orderAmount !== p.orderAmount ||
+      task.commission !== p.commission ||
+      prod?.name !== p.name
+    );
+  });
+}
+
+function buildTasksFromProducts(products, existingTasksMap) {
+  const updatedTasks = [];
+
+  products.forEach((product, index) => {
+    const productIdStr = product._id.toString();
+    const productPayload = leanProductForTask(product);
+
+    if (existingTasksMap.has(productIdStr)) {
+      const existing = existingTasksMap.get(productIdStr);
+      updatedTasks.push({
+        ...existing,
+        taskNumber: index + 1,
+        orderAmount: product.orderAmount,
+        commission: product.commission,
+        products: [productPayload],
+      });
+    } else {
+      updatedTasks.push({
+        id: productIdStr,
+        taskNumber: index + 1,
+        type: 'single',
+        status: 'locked',
+        orderAmount: product.orderAmount,
+        commission: product.commission,
+        products: [productPayload],
+        rechargeRequired: false,
+        rechargeShortfall: 0,
+      });
+    }
+  });
+
+  let foundActive = false;
+  let newCurrentIndex = 0;
+  let newCompletedCount = 0;
+  let newTotalCommission = 0;
+
+  updatedTasks.forEach((task, idx) => {
+    if (task.status === 'completed') {
+      newCompletedCount++;
+      newTotalCommission += task.commission;
+    } else if (!foundActive) {
+      foundActive = true;
+      newCurrentIndex = idx;
+      if (task.status === 'locked') {
+        task.status = 'available';
+      }
+    } else {
+      task.status = 'locked';
+    }
+  });
+
+  if (!foundActive && updatedTasks.length > 0) {
+    newCurrentIndex = updatedTasks.length - 1;
+  }
+
+  return {
+    updatedTasks,
+    newCurrentIndex,
+    newCompletedCount,
+    newTotalCommission,
+  };
+}
+
+const VIP_BY_PLATFORM = {
+  Amazon: 'VIP 1',
+  Alibaba: 'VIP 2',
+  AliExpress: 'VIP 3',
+};
+
+const GRAB_PLATFORMS = [
+  {
+    id: 1,
+    name: 'Amazon',
+    vipLevel: 'VIP 1',
+    minBalance: 20,
+    maxBalance: 498,
+    balanceLabel: '20 USDT - 498 USDT',
+    commission: '4%',
+  },
+  {
+    id: 2,
+    name: 'Alibaba',
+    vipLevel: 'VIP 2',
+    minBalance: 499,
+    maxBalance: 899,
+    balanceLabel: '499 USDT - 899 USDT',
+    commission: '8%',
+  },
+  {
+    id: 3,
+    name: 'AliExpress',
+    vipLevel: 'VIP 3',
+    minBalance: 899,
+    maxBalance: Infinity,
+    balanceLabel: '>= 899 USDT',
+    commission: '12%',
+  },
+];
+
+function getUserVipLevelFromBalance(balance) {
+  if (balance >= 899) return 'VIP 3';
+  if (balance >= 499) return 'VIP 2';
+  if (balance >= 20) return 'VIP 1';
+  return null;
+}
+
+function resolvePlatformAndVip(platform, vipLevel, userVipTier) {
+  const platformName = platform || 'Amazon';
+  const targetVipTier =
+    vipLevel || VIP_BY_PLATFORM[platformName] || userVipTier || 'VIP 1';
+  return { platformName, targetVipTier };
+}
+
+function getTodayTaskDate(dateParam) {
+  const taskDate = dateParam ? new Date(dateParam) : new Date();
+  taskDate.setHours(0, 0, 0, 0);
+  return taskDate;
+}
+
+function computeBalanceSnapshot(balance, tasks) {
+  const lockedInOrders = (tasks || [])
+    .filter((t) => t.status === 'grabbed')
+    .reduce((sum, t) => sum + Number(t.orderAmount || 0), 0);
+
+  const mainBalance = Number(balance) || 0;
+  return {
+    balance: mainBalance,
+    availableBalance: Math.max(0, mainBalance - lockedInOrders),
+    lockedInOrders,
+  };
+}
+
+function formatTaskPageResponse(user, userTasks, targetVipTier, platformName, vipRates) {
+  const tasks = (userTasks?.tasks || []).map(leanTaskForResponse);
+  const balanceInfo = computeBalanceSnapshot(user.balance, userTasks?.tasks);
+  const currentTask = tasks[userTasks?.currentTaskIndex] || null;
+  const orderAmount = Number(currentTask?.orderAmount || 0);
+
+  return {
+    tasks,
+    currentTaskIndex: userTasks?.currentTaskIndex ?? 0,
+    completedCount: userTasks?.completedCount ?? 0,
+    totalCommissionEarned: userTasks?.totalCommissionEarned ?? 0,
+    status: userTasks?.status ?? 'in_progress',
+    platform: userTasks?.platform || platformName,
+    vipTier: targetVipTier,
+    commissionRate: vipRates?.[targetVipTier] ?? null,
+    ...balanceInfo,
+    currentTask,
+    canGrab:
+      !!currentTask &&
+      currentTask.status === 'available' &&
+      balanceInfo.availableBalance >= orderAmount,
+    progressPercent:
+      tasks.length > 0
+        ? ((userTasks?.completedCount ?? 0) / tasks.length) * 100
+        : 0,
+  };
+}
+
+async function findUserTasksForSession(userTasksCol, userId, taskDate, platformName) {
+  let doc = await userTasksCol.findOne({
+    userId: new ObjectId(userId),
+    date: taskDate,
+    platform: platformName,
+  });
+
+  if (!doc) {
+    doc = await userTasksCol.findOne({
+      userId: new ObjectId(userId),
+      date: taskDate,
+      platform: { $exists: false },
+    });
+    if (doc) {
+      await userTasksCol.updateOne(
+        { _id: doc._id },
+        { $set: { platform: platformName, updatedAt: new Date() } }
+      );
+      doc.platform = platformName;
+    }
+  }
+
+  return doc;
+}
+
+function findActiveTask(userTasks, taskId) {
+  const taskIndex = userTasks.tasks.findIndex(
+    (t) => t.id.toString() === taskId.toString()
+  );
+  if (taskIndex === -1) {
+    return { ok: false, status: 404, message: 'Task not found' };
+  }
+  if (taskIndex !== userTasks.currentTaskIndex) {
+    return { ok: false, status: 400, message: 'Complete tasks in order' };
+  }
+  return { ok: true, taskIndex, task: userTasks.tasks[taskIndex] };
+}
+
 module.exports = function (app, db) {
+  const productsCol = db.collection('products');
+  const userTasksCol = db.collection('userTasks');
+  const taskConfigCol = db.collection('taskConfig');
+
+  userTasksCol.createIndex({ userId: 1, date: 1, platform: 1 }).catch(() => {});
+  userTasksCol.createIndex({ userId: 1, date: 1 }).catch(() => {});
 
   // ============================================
   // TASK CONFIGURATION (ADMIN)
@@ -134,427 +434,454 @@ module.exports = function (app, db) {
   // TASK GENERATION (USER)
   // ============================================
 
-  // GET user's daily tasks
+  // GET available grab platforms based on user balance (backend controlled)
+  app.get('/api/tasks/:userId/platforms', async (req, res) => {
+    try {
+      const { userId } = req.params;
+      const user = await db.collection('users').findOne(
+        { _id: new ObjectId(userId) },
+        { projection: { balance: 1, vipTier: 1 } }
+      );
+
+      if (!user) {
+        return res.status(404).json({ success: false, message: 'User not found' });
+      }
+
+      const balance = Number(user.balance) || 0;
+      const platforms = GRAB_PLATFORMS.map((p) => ({
+        ...p,
+        accessible: balance >= p.minBalance && balance <= p.maxBalance,
+      }));
+
+      res.json({
+        success: true,
+        data: {
+          balance,
+          userVipLevel: getUserVipLevelFromBalance(balance) || user.vipTier,
+          platforms,
+        },
+      });
+    } catch (error) {
+      console.error('Get platforms error:', error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  // GET user's daily tasks (products from admin Product Library, per platform session)
   app.get('/api/tasks/:userId', async (req, res) => {
     try {
       const { userId } = req.params;
-      const { date, vipLevel } = req.query; // Optional: specific date, defaults to today
+      const { date, vipLevel, platform, sync } = req.query;
+      let forceSync = sync === '1' || sync === 'true';
 
-      // Get user data
-      const user = await db.collection('users').findOne({
-        _id: new ObjectId(userId)
-      });
+      const taskDate = getTodayTaskDate(date);
+      const { platformName } = resolvePlatformAndVip(platform, vipLevel, null);
+
+      const [user, userTasks, taskConfig] = await Promise.all([
+        db.collection('users').findOne(
+          { _id: new ObjectId(userId) },
+          { projection: { balance: 1, vipTier: 1 } }
+        ),
+        findUserTasksForSession(userTasksCol, userId, taskDate, platformName),
+        taskConfigCol.findOne({ type: 'global' }, { projection: { vipRates: 1 } }),
+      ]);
 
       if (!user) {
         return res.status(404).json({
           success: false,
-          message: 'User not found'
+          message: 'User not found',
         });
       }
 
-      // Determine VIP tier to fetch products for
-      const targetVipTier = vipLevel || user.vipTier || 'VIP 1';
+      const resolvedVip =
+        vipLevel || VIP_BY_PLATFORM[platformName] || user.vipTier || 'VIP 1';
 
-      // Fetch products from product library for this VIP tier
-      let products = await db.collection('products').find({ vipTier: targetVipTier }).sort({ createdAt: 1 }).toArray();
+      const respondWithTasks = (tasksDoc) => {
+        const payload = formatTaskPageResponse(
+          user,
+          tasksDoc,
+          resolvedVip,
+          platformName,
+          taskConfig?.vipRates
+        );
+        res.json({ success: true, data: payload });
+      };
 
+      if (
+        userTasks?.platform &&
+        userTasks.platform !== platformName
+      ) {
+        forceSync = true;
+      }
+
+      // Fast path: return cached daily tasks when product catalog unchanged
+      if (!forceSync && userTasks?.tasks?.length) {
+        let productMeta = await productsCol
+          .find({ vipTier: resolvedVip }, { projection: productMetaProjection })
+          .sort({ createdAt: 1 })
+          .toArray();
+
+        if (productMeta.length === 0) {
+          productMeta = await productsCol
+            .find({}, { projection: productMetaProjection })
+            .sort({ createdAt: 1 })
+            .toArray();
+        }
+
+        if (!tasksNeedSync(userTasks, productMeta)) {
+          return respondWithTasks(userTasks);
+        }
+      }
+
+      // Sync path: lean product fetch from Product Library (no base64 blobs)
+      // First try to get products matching the exact VIP tier
+      let products = await productsCol
+        .aggregate([
+          { $match: { vipTier: resolvedVip } },
+          { $sort: { createdAt: 1 } },
+          { $project: leanProductProjection },
+        ])
+        .toArray();
+
+      // If no products found for this VIP tier, get all products as fallback
       if (products.length === 0) {
-        // Fallback to all products if none found for specific tier
-        products = await db.collection('products').find({}).sort({ createdAt: 1 }).toArray();
+        console.log(`No products found for ${resolvedVip}, fetching all products as fallback`);
+        products = await productsCol
+          .aggregate([
+            { $match: {} },
+            { $sort: { createdAt: 1 } },
+            { $project: leanProductProjection },
+          ])
+          .toArray();
       }
 
-      // Check if tasks already exist for today
-      const taskDate = date ? new Date(date) : new Date();
-      taskDate.setHours(0, 0, 0, 0);
+      // If still no products, return empty task list with helpful message
+      if (products.length === 0) {
+        console.log(`No products in Product Library for platform: ${platformName}, VIP: ${resolvedVip}`);
+        return respondWithTasks({
+          tasks: [],
+          currentTaskIndex: 0,
+          completedCount: 0,
+          totalCommissionEarned: 0,
+          status: 'in_progress',
+          platform: platformName,
+          vipTier: resolvedVip,
+        });
+      }
 
-      let userTasks = await db.collection('userTasks').findOne({
-        userId: new ObjectId(userId),
-        date: taskDate
-      });
+      console.log(`Found ${products.length} products for ${resolvedVip} on ${platformName}`);
 
-      // Synchronize userTasks.tasks with latest products from product library
       const existingTasksMap = new Map();
-      if (userTasks && userTasks.tasks) {
-        userTasks.tasks.forEach(t => existingTasksMap.set(t.id.toString(), t));
+      if (userTasks?.tasks) {
+        userTasks.tasks.forEach((t) => existingTasksMap.set(t.id.toString(), t));
       }
 
-      const updatedTasks = [];
-      products.forEach((product, index) => {
-        const productIdStr = product._id.toString();
-        if (existingTasksMap.has(productIdStr)) {
-          // Preserve existing task state but update product details
-          const existing = existingTasksMap.get(productIdStr);
-          updatedTasks.push({
-            ...existing,
-            taskNumber: index + 1,
-            orderAmount: product.orderAmount,
-            commission: product.commission,
-            products: [{
-              id: productIdStr,
-              name: product.name,
-              image: product.image || '/placeholder-product.jpg',
-              unitPrice: product.orderAmount,
-              quantity: 1
-            }]
-          });
-        } else {
-          // New product added by admin
-          updatedTasks.push({
-            id: productIdStr,
-            taskNumber: index + 1,
-            type: 'single',
-            status: 'locked', // will be evaluated in sequential logic below
-            orderAmount: product.orderAmount,
-            commission: product.commission,
-            products: [{
-              id: productIdStr,
-              name: product.name,
-              image: product.image || '/placeholder-product.jpg',
-              unitPrice: product.orderAmount,
-              quantity: 1
-            }],
-            rechargeRequired: false,
-            rechargeShortfall: 0
-          });
-        }
-      });
+      const {
+        updatedTasks,
+        newCurrentIndex,
+        newCompletedCount,
+        newTotalCommission,
+      } = buildTasksFromProducts(products, existingTasksMap);
 
-      // Sequential status logic: ensure tasks unlock one by one
-      let foundActive = false;
-      let newCurrentIndex = 0;
-      let newCompletedCount = 0;
-      let newTotalCommission = 0;
+      const newStatus =
+        newCompletedCount === updatedTasks.length && updatedTasks.length > 0
+          ? 'completed'
+          : 'in_progress';
 
-      updatedTasks.forEach((task, idx) => {
-        if (task.status === 'completed') {
-          newCompletedCount++;
-          newTotalCommission += task.commission;
-        } else if (!foundActive) {
-          // First non-completed task
-          foundActive = true;
-          newCurrentIndex = idx;
-          if (task.status === 'locked') {
-            task.status = 'available';
-          }
-        } else {
-          // All subsequent tasks must be locked
-          task.status = 'locked';
-        }
-      });
-
-      if (!foundActive && updatedTasks.length > 0) {
-        newCurrentIndex = updatedTasks.length - 1;
-      }
-
-      // Save or update userTasks in database
       if (!userTasks) {
         userTasks = {
           userId: new ObjectId(userId),
           date: taskDate,
+          platform: platformName,
+          vipTier: resolvedVip,
           tasks: updatedTasks,
           currentTaskIndex: newCurrentIndex,
           completedCount: newCompletedCount,
           totalCommissionEarned: newTotalCommission,
-          status: newCompletedCount === updatedTasks.length && updatedTasks.length > 0 ? 'completed' : 'in_progress',
+          status: newStatus,
           createdAt: new Date(),
-          updatedAt: new Date()
+          updatedAt: new Date(),
         };
-        await db.collection('userTasks').insertOne(userTasks);
+        await userTasksCol.insertOne(userTasks);
+        console.log(`Created new task session for user ${userId} on ${platformName}`);
       } else {
-        await db.collection('userTasks').updateOne(
-          { _id: userTasks._id },
-          {
-            $set: {
-              tasks: updatedTasks,
-              currentTaskIndex: newCurrentIndex,
-              completedCount: newCompletedCount,
-              totalCommissionEarned: newTotalCommission,
-              status: newCompletedCount === updatedTasks.length && updatedTasks.length > 0 ? 'completed' : 'in_progress',
-              updatedAt: new Date()
-            }
-          }
-        );
         userTasks.tasks = updatedTasks;
         userTasks.currentTaskIndex = newCurrentIndex;
         userTasks.completedCount = newCompletedCount;
         userTasks.totalCommissionEarned = newTotalCommission;
-        userTasks.status = newCompletedCount === updatedTasks.length && updatedTasks.length > 0 ? 'completed' : 'in_progress';
+        userTasks.status = newStatus;
+
+        await userTasksCol.updateOne(
+          { _id: userTasks._id },
+          {
+            $set: {
+              platform: platformName,
+              vipTier: resolvedVip,
+              tasks: updatedTasks,
+              currentTaskIndex: newCurrentIndex,
+              completedCount: newCompletedCount,
+              totalCommissionEarned: newTotalCommission,
+              status: newStatus,
+              updatedAt: new Date(),
+            },
+          }
+        );
+        userTasks.platform = platformName;
+        userTasks.vipTier = resolvedVip;
+        console.log(`Updated task session for user ${userId} on ${platformName}`);
       }
 
-      res.json({
-        success: true,
-        data: {
-          tasks: userTasks.tasks,
-          currentTaskIndex: userTasks.currentTaskIndex,
-          completedCount: userTasks.completedCount,
-          totalCommissionEarned: userTasks.totalCommissionEarned,
-          status: userTasks.status,
-          userBalance: user.balance,
-          vipTier: targetVipTier
-        }
-      });
+      respondWithTasks(userTasks);
     } catch (error) {
       console.error('Get tasks error:', error);
       res.status(500).json({
         success: false,
-        error: error.message
+        message: 'Failed to load tasks',
+        error: error.message,
       });
     }
   });
 
-  // POST grab task
+  // POST grab task — reserves order against available balance (backend controlled)
   app.post('/api/tasks/:userId/grab/:taskId', async (req, res) => {
     try {
       const { userId, taskId } = req.params;
+      const { platform } = req.query;
+      const { platformName } = resolvePlatformAndVip(platform, null, null);
+      const taskDate = getTodayTaskDate();
 
-      // Get user
-      const user = await db.collection('users').findOne({
-        _id: new ObjectId(userId)
-      });
+      const [user, userTasks, taskConfig] = await Promise.all([
+        db.collection('users').findOne({ _id: new ObjectId(userId) }),
+        findUserTasksForSession(userTasksCol, userId, taskDate, platformName),
+        taskConfigCol.findOne({ type: 'global' }, { projection: { vipRates: 1 } }),
+      ]);
 
       if (!user) {
-        return res.status(404).json({
-          success: false,
-          message: 'User not found'
-        });
+        return res.status(404).json({ success: false, message: 'User not found' });
       }
-
-      // Get today's tasks
-      const taskDate = new Date();
-      taskDate.setHours(0, 0, 0, 0);
-
-      const userTasks = await db.collection('userTasks').findOne({
-        userId: new ObjectId(userId),
-        date: taskDate
-      });
 
       if (!userTasks) {
         return res.status(404).json({
           success: false,
-          message: 'Tasks not found for today'
+          message: 'Tasks not found. Please open the task page first.',
         });
       }
 
-      // Find the task
-      const taskIndex = userTasks.tasks.findIndex(t => t.id.toString() === taskId.toString());
-      if (taskIndex === -1) {
-        return res.status(404).json({
+      const active = findActiveTask(userTasks, taskId);
+      if (!active.ok) {
+        return res.status(active.status).json({
           success: false,
-          message: 'Task not found'
+          message: active.message,
         });
       }
 
-      const task = userTasks.tasks[taskIndex];
+      const { task } = active;
+      const balanceInfo = computeBalanceSnapshot(user.balance, userTasks.tasks);
 
-      // Check if task is available
       if (task.status !== 'available') {
         return res.status(400).json({
           success: false,
-          message: 'Task is not available'
+          message: 'Task is not available to grab',
         });
       }
 
-      // Check if balance is sufficient
-      if (user.balance < task.orderAmount) {
-        // Update task status to recharge_required
-        await db.collection('userTasks').updateOne(
-          {
-            _id: userTasks._id,
-            'tasks.id': taskId
-          },
+      if (balanceInfo.availableBalance < task.orderAmount) {
+        const shortfall = task.orderAmount - balanceInfo.availableBalance;
+        await userTasksCol.updateOne(
+          { _id: userTasks._id, 'tasks.id': taskId },
           {
             $set: {
               'tasks.$.status': 'recharge_required',
-              'tasks.$.rechargeShortfall': task.orderAmount - user.balance,
-              updatedAt: new Date()
-            }
+              'tasks.$.rechargeShortfall': shortfall,
+              updatedAt: new Date(),
+            },
           }
         );
+        task.status = 'recharge_required';
+        task.rechargeShortfall = shortfall;
 
         return res.status(400).json({
           success: false,
-          message: 'Insufficient balance. Please recharge.',
+          message: 'Insufficient available balance. Please recharge.',
           rechargeRequired: true,
-          shortfall: task.orderAmount - user.balance
+          shortfall,
+          data: formatTaskPageResponse(
+            user,
+            userTasks,
+            userTasks.vipTier,
+            platformName,
+            taskConfig?.vipRates
+          ),
         });
       }
 
-      // Update task status to grabbed
-      await db.collection('userTasks').updateOne(
-        {
-          _id: userTasks._id,
-          'tasks.id': taskId
-        },
+      await userTasksCol.updateOne(
+        { _id: userTasks._id, 'tasks.id': taskId },
         {
           $set: {
             'tasks.$.status': 'grabbed',
             'tasks.$.grabbedAt': new Date(),
-            updatedAt: new Date()
-          }
+            updatedAt: new Date(),
+          },
         }
       );
+      task.status = 'grabbed';
 
       res.json({
         success: true,
-        message: 'Task grabbed successfully',
-        data: {
-          taskId: task.id,
-          status: 'grabbed'
-        }
+        message: 'Order grabbed successfully',
+        data: formatTaskPageResponse(
+          user,
+          userTasks,
+          userTasks.vipTier,
+          platformName,
+          taskConfig?.vipRates
+        ),
       });
     } catch (error) {
       console.error('Grab task error:', error);
       res.status(500).json({
         success: false,
-        error: error.message
+        error: error.message,
       });
     }
   });
 
-  // POST submit task
+  // POST submit task — deduct order from main balance, add commission (backend controlled)
   app.post('/api/tasks/:userId/submit/:taskId', async (req, res) => {
     try {
       const { userId, taskId } = req.params;
+      const { platform } = req.query;
+      const { platformName } = resolvePlatformAndVip(platform, null, null);
+      const taskDate = getTodayTaskDate();
 
-      // Get user
       const user = await db.collection('users').findOne({
-        _id: new ObjectId(userId)
+        _id: new ObjectId(userId),
       });
 
       if (!user) {
-        return res.status(404).json({
-          success: false,
-          message: 'User not found'
-        });
+        return res.status(404).json({ success: false, message: 'User not found' });
       }
 
-      // Get today's tasks
-      const taskDate = new Date();
-      taskDate.setHours(0, 0, 0, 0);
-
-      const userTasks = await db.collection('userTasks').findOne({
-        userId: new ObjectId(userId),
-        date: taskDate
-      });
+      const userTasks = await findUserTasksForSession(
+        userTasksCol,
+        userId,
+        taskDate,
+        platformName
+      );
 
       if (!userTasks) {
         return res.status(404).json({
           success: false,
-          message: 'Tasks not found for today'
+          message: 'Tasks not found for today',
         });
       }
 
-      // Find the task
-      const taskIndex = userTasks.tasks.findIndex(t => t.id.toString() === taskId.toString());
-      if (taskIndex === -1) {
-        return res.status(404).json({
+      const active = findActiveTask(userTasks, taskId);
+      if (!active.ok) {
+        return res.status(active.status).json({
           success: false,
-          message: 'Task not found'
+          message: active.message,
         });
       }
 
-      const task = userTasks.tasks[taskIndex];
+      const { taskIndex, task } = active;
 
-      // Check if task is grabbed
       if (task.status !== 'grabbed') {
         return res.status(400).json({
           success: false,
-          message: 'Task must be grabbed first'
+          message: 'Grab the order first, then submit',
         });
       }
 
-      // Check balance again
       if (user.balance < task.orderAmount) {
         return res.status(400).json({
           success: false,
-          message: 'Insufficient balance'
+          message: 'Insufficient main balance to complete this order',
+          rechargeRequired: true,
+          shortfall: task.orderAmount - user.balance,
         });
       }
 
-      // Calculate new balance
       const newBalance = user.balance - task.orderAmount + task.commission;
+      const completedCount = userTasks.completedCount + 1;
+      const totalCommissionEarned =
+        userTasks.totalCommissionEarned + task.commission;
+      const isLastTask = completedCount === userTasks.tasks.length;
+      const nextIndex = isLastTask ? taskIndex : taskIndex + 1;
 
-      // Update user balance
       await db.collection('users').updateOne(
         { _id: new ObjectId(userId) },
-        {
-          $set: {
-            balance: newBalance,
-            updatedAt: new Date()
-          }
-        }
+        { $set: { balance: newBalance, updatedAt: new Date() } }
       );
 
-      // Update task status
-      const completedCount = userTasks.completedCount + 1;
-      const totalCommissionEarned = userTasks.totalCommissionEarned + task.commission;
-      const isLastTask = completedCount === userTasks.tasks.length;
+      task.status = 'completed';
+      task.completedAt = new Date();
+      userTasks.completedCount = completedCount;
+      userTasks.totalCommissionEarned = totalCommissionEarned;
+      userTasks.status = isLastTask ? 'completed' : 'in_progress';
+      userTasks.currentTaskIndex = nextIndex;
 
-      await db.collection('userTasks').updateOne(
-        {
-          _id: userTasks._id,
-          'tasks.id': taskId
-        },
-        {
-          $set: {
-            'tasks.$.status': 'completed',
-            'tasks.$.completedAt': new Date(),
-            completedCount: completedCount,
-            totalCommissionEarned: totalCommissionEarned,
-            status: isLastTask ? 'completed' : 'in_progress',
-            updatedAt: new Date()
-          }
-        }
-      );
-
-      // Unlock next task if not last
-      if (!isLastTask && taskIndex + 1 < userTasks.tasks.length) {
-        const nextTaskId = userTasks.tasks[taskIndex + 1].id;
-        await db.collection('userTasks').updateOne(
-          {
-            _id: userTasks._id,
-            'tasks.id': nextTaskId
-          },
-          {
-            $set: {
-              'tasks.$.status': 'available',
-              currentTaskIndex: taskIndex + 1,
-              updatedAt: new Date()
-            }
-          }
-        );
+      if (!isLastTask && userTasks.tasks[nextIndex]) {
+        userTasks.tasks[nextIndex].status = 'available';
       }
 
-      // Create order record
+      await userTasksCol.updateOne(
+        { _id: userTasks._id },
+        {
+          $set: {
+            tasks: userTasks.tasks,
+            currentTaskIndex: nextIndex,
+            completedCount,
+            totalCommissionEarned,
+            status: userTasks.status,
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+      const taskConfig = await taskConfigCol.findOne(
+        { type: 'global' },
+        { projection: { vipRates: 1 } }
+      );
+
       await db.collection('orders').insertOne({
         userId: new ObjectId(userId),
+        platform: platformName,
         taskId: task.id,
         taskNumber: task.taskNumber,
         orderAmount: task.orderAmount,
         commission: task.commission,
+        balanceBefore: user.balance,
+        balanceAfter: newBalance,
         products: task.products,
-        type: task.type,
+        type: task.type || 'single',
         status: 'completed',
         completedAt: new Date(),
-        createdAt: new Date()
+        createdAt: new Date(),
       });
+
+      user.balance = newBalance;
 
       res.json({
         success: true,
         message: 'Task completed successfully',
         data: {
-          taskId: task.id,
-          commission: task.commission,
-          newBalance: newBalance,
-          completedCount: completedCount,
-          isLastTask: isLastTask
-        }
+          ...formatTaskPageResponse(
+            user,
+            userTasks,
+            userTasks.vipTier,
+            platformName,
+            taskConfig?.vipRates
+          ),
+          isLastTask,
+        },
       });
     } catch (error) {
       console.error('Submit task error:', error);
       res.status(500).json({
         success: false,
-        error: error.message
+        error: error.message,
       });
     }
   });
