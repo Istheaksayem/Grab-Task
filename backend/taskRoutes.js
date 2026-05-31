@@ -61,13 +61,23 @@ module.exports = function (app, db) {
   // PUT update task configuration
   app.put('/api/admin/task-config', async (req, res) => {
     try {
-      const { vipRates } = req.body;
+      const { 
+        vipRates, day1Tasks, day2Tasks, day3Tasks, 
+        minBalance, maxDailyTasks, minWithdraw, rewardDelay 
+      } = req.body;
 
       const updateData = {
         updatedAt: new Date()
       };
 
       if (vipRates) updateData.vipRates = vipRates;
+      if (day1Tasks !== undefined) updateData.day1Tasks = day1Tasks;
+      if (day2Tasks !== undefined) updateData.day2Tasks = day2Tasks;
+      if (day3Tasks !== undefined) updateData.day3Tasks = day3Tasks;
+      if (minBalance !== undefined) updateData.minBalance = minBalance;
+      if (maxDailyTasks !== undefined) updateData.maxDailyTasks = maxDailyTasks;
+      if (minWithdraw !== undefined) updateData.minWithdraw = minWithdraw;
+      if (rewardDelay !== undefined) updateData.rewardDelay = rewardDelay;
 
       await taskConfigCol.updateOne(
         { type: 'global' },
@@ -133,10 +143,11 @@ module.exports = function (app, db) {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
-      // Get or create user tasks for today
+      // Get or create user tasks for today and specific VIP tier
       let userTasks = await userTasksCol.findOne({
         userId: new ObjectId(userId),
-        date: today
+        date: today,
+        vipTier: targetVipTier
       });
 
       if (!userTasks) {
@@ -173,6 +184,85 @@ module.exports = function (app, db) {
         };
 
         await userTasksCol.insertOne(userTasks);
+      } else {
+        // Synchronize tasks: handle new products and deleted products
+        let tasksModified = false;
+        
+        // 1. Remove deleted products (keep completed/grabbed)
+        const currentProductIds = products.map(p => p._id.toString());
+        const originalLength = userTasks.tasks.length;
+        userTasks.tasks = userTasks.tasks.filter(t => 
+          currentProductIds.includes(t.id) || t.status === 'completed' || t.status === 'grabbed'
+        );
+
+        if (userTasks.tasks.length !== originalLength) {
+          tasksModified = true;
+          // Re-calculate currentTaskIndex and statuses
+          const firstIncompleteIdx = userTasks.tasks.findIndex(t => t.status !== 'completed');
+          userTasks.currentTaskIndex = firstIncompleteIdx !== -1 ? firstIncompleteIdx : userTasks.tasks.length;
+          
+          userTasks.tasks.forEach((t, idx) => {
+            if (t.status === 'locked' || t.status === 'available') {
+              t.status = (idx === userTasks.currentTaskIndex) ? 'available' : 'locked';
+            }
+            t.taskNumber = idx + 1;
+          });
+          
+          if (userTasks.currentTaskIndex >= userTasks.tasks.length && userTasks.tasks.length > 0) {
+            userTasks.status = 'completed';
+          } else {
+            userTasks.status = 'in_progress';
+          }
+        }
+
+        // 2. Add new products
+        const existingTaskIds = userTasks.tasks.map(t => t.id);
+        const newProducts = products.filter(p => !existingTaskIds.includes(p._id.toString()));
+
+        if (newProducts.length > 0) {
+          tasksModified = true;
+          const newTasks = newProducts.map((product, index) => ({
+            id: product._id.toString(),
+            taskNumber: userTasks.tasks.length + index + 1,
+            type: 'single',
+            status: (userTasks.tasks.length + index === userTasks.currentTaskIndex) ? 'available' : 'locked',
+            orderAmount: product.orderAmount,
+            commission: product.commission,
+            products: [{
+              id: product._id.toString(),
+              name: product.name,
+              image: product.image || '',
+              unitPrice: product.orderAmount,
+              quantity: 1
+            }],
+            rechargeRequired: false,
+            rechargeShortfall: 0
+          }));
+
+          userTasks.tasks = [...userTasks.tasks, ...newTasks];
+          
+          // If it was completed, make it in progress and unlock the first new task
+          if (userTasks.status === 'completed') {
+            userTasks.status = 'in_progress';
+            if (userTasks.tasks[userTasks.currentTaskIndex]) {
+              userTasks.tasks[userTasks.currentTaskIndex].status = 'available';
+            }
+          }
+        }
+
+        if (tasksModified) {
+          await userTasksCol.updateOne(
+            { _id: userTasks._id },
+            { 
+              $set: { 
+                tasks: userTasks.tasks,
+                status: userTasks.status,
+                currentTaskIndex: userTasks.currentTaskIndex,
+                updatedAt: new Date()
+              } 
+            }
+          );
+        }
       }
 
       // Calculate balance info
