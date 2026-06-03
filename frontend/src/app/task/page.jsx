@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { ChevronLeft, CheckCircle, Package } from 'lucide-react'
 import BottomNavbar from '@/components/BottomNavbar'
+import Loading from '@/components/loading/page'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
 
@@ -12,7 +13,7 @@ function TaskContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { data: session, status, update } = useSession()
-  
+
   const platform = searchParams.get('platform') || 'Platform'
   const vipLevel = searchParams.get('vipLevel') || 'VIP 1'
 
@@ -77,7 +78,8 @@ function TaskContent() {
         showToast('Order submitted successfully!', 'success')
         // Update user session balance if needed
         if (update) update()
-        await fetchTasks()
+        // Redirect to order page after short delay so toast is visible
+        setTimeout(() => router.push('/order'), 1000)
       } else {
         showToast(data.message || 'Failed to submit order', 'error')
       }
@@ -90,11 +92,7 @@ function TaskContent() {
   }
 
   if (status === 'loading' || loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--bg-main)]">
-        <div className="spinner" />
-      </div>
-    )
+    return <Loading />
   }
 
   if (status === 'unauthenticated') {
@@ -107,9 +105,8 @@ function TaskContent() {
       {/* Toast Notification */}
       {toast.show && (
         <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 transition-all duration-300">
-          <div className={`px-4 py-2 rounded-full shadow-lg text-sm font-medium ${
-            toast.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-          }`}>
+          <div className={`px-4 py-2 rounded-full shadow-lg text-sm font-medium ${toast.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
+            }`}>
             {toast.message}
           </div>
         </div>
@@ -161,7 +158,7 @@ function TaskContent() {
         </div>
 
         <h2 className="text-lg font-bold mb-4 text-[var(--text-primary)] px-1">Today's Tasks</h2>
-        
+
         {/* Task List */}
         <div className="space-y-4">
           {taskData?.tasks?.map((task, index) => {
@@ -175,7 +172,7 @@ function TaskContent() {
                     </div>
                   </div>
                 )}
-                
+
                 <div className="flex gap-4">
                   {/* Task Image */}
                   <div className="w-20 h-20 rounded-lg overflow-hidden bg-[var(--bg-hover)] flex-shrink-0 flex items-center justify-center border border-[var(--border-light)]">
@@ -185,7 +182,7 @@ function TaskContent() {
                       <Package size={32} className="text-[var(--text-secondary)] opacity-50" />
                     )}
                   </div>
-                  
+
                   {/* Task Details */}
                   <div className="flex-1 flex flex-col justify-between">
                     <div>
@@ -198,17 +195,17 @@ function TaskContent() {
                         <span>Amount: <strong className="text-[var(--text-primary)]">{task.orderAmount} USDT</strong></span>
                       </div>
                     </div>
-                    
+
                     <div className="flex justify-between items-center">
                       <div className="text-sm">
                         <span className="text-[var(--text-secondary)] text-xs">Commission: </span>
                         <span className="text-green-500 font-bold">+{task.commission} USDT</span>
                       </div>
-                      
+
                       {/* Actions */}
                       <div>
                         {task.status === 'available' && (
-                          <button 
+                          <button
                             disabled={actionLoading}
                             onClick={() => handleGrab(task.id)}
                             className="px-4 py-1.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors shadow-sm"
@@ -217,7 +214,7 @@ function TaskContent() {
                           </button>
                         )}
                         {task.status === 'grabbed' && (
-                          <button 
+                          <button
                             disabled={actionLoading}
                             onClick={() => handleSubmit(task.id)}
                             className="px-4 py-1.5 bg-gradient-to-r from-orange-500 to-red-500 text-white text-sm font-semibold rounded-lg hover:opacity-90 disabled:opacity-50 transition-opacity shadow-sm animate-pulse"
@@ -242,7 +239,7 @@ function TaskContent() {
               </div>
             )
           })}
-          
+
           {(!taskData?.tasks || taskData.tasks.length === 0) && (
             <div className="text-center py-10 text-[var(--text-secondary)] bg-[var(--bg-card)] rounded-xl border border-[var(--border-light)]">
               <Package size={48} className="mx-auto mb-3 opacity-20" />
@@ -258,7 +255,7 @@ function TaskContent() {
 
 export default function TaskPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="spinner" /></div>}>
+    <Suspense fallback={<Loading />}>
       <TaskContent />
     </Suspense>
   )

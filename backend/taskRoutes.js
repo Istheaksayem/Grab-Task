@@ -570,6 +570,35 @@ module.exports = function (app, db) {
     }
   });
 
+  // GET user's orders (submitted tasks)
+  app.get('/api/orders/user/:userId', async (req, res) => {
+    try {
+      const { userId } = req.params;
+      const { status, limit = 50 } = req.query;
+
+      const query = { userId: new ObjectId(userId) };
+      if (status) query.status = status;
+
+      const orders = await ordersCol
+        .find(query)
+        .sort({ completedAt: -1 })
+        .limit(parseInt(limit))
+        .toArray();
+
+      res.json({
+        success: true,
+        count: orders.length,
+        data: orders
+      });
+    } catch (error) {
+      console.error('Get user orders error:', error);
+      res.status(500).json({
+        success: false,
+        error: error.message
+      });
+    }
+  });
+
   // GET user's task history
   app.get('/api/tasks/:userId/history', async (req, res) => {
     try {
