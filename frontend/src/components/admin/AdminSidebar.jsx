@@ -21,7 +21,7 @@ const menuItems = [
   { icon: LayoutDashboard, label: 'Dashboard', href: '/admin' },
   { icon: Users, label: 'User Management', href: '/admin/users' },
   { icon: ShoppingCart, label: 'Order Management', href: '/admin/orders' },
-  { icon: Package, label: 'Product Library', href: '/admin/product-library' },
+  // { icon: Package, label: 'Product Library', href: '/admin/product-library' },
   { icon: Package, label: 'Task / Grab Config', href: '/admin/tasks' },
   { icon: CreditCard, label: 'Recharge Management', href: '/admin/recharge' },
   { icon: Wallet, label: 'Withdrawal Management', href: '/admin/withdrawals' },

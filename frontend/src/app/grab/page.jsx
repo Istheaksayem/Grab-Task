@@ -105,17 +105,16 @@ export default function GrabPage() {
           <div className="space-y-4">
             {platforms.map((platform) => {
               const isAccessible = userBalance >= platform.minBalance && userBalance <= platform.maxBalance
-              
+
               return (
                 <button
                   key={platform.id}
                   onClick={() => handlePlatformClick(platform)}
                   disabled={!isAccessible}
-                  className={`w-full p-4 rounded-xl transition-all ${
-                    isAccessible
+                  className={`w-full p-4 rounded-xl transition-all ${isAccessible
                       ? 'bg-gradient-to-r ' + platform.color + ' text-white shadow-lg hover:shadow-xl transform hover:scale-105'
                       : 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center justify-between">
                     <div className="text-left">
