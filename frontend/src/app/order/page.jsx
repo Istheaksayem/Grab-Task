@@ -2,17 +2,21 @@
 
 import { useState, useEffect } from 'react'
 import { useSession } from 'next-auth/react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Package, CheckCircle, Clock, ChevronLeft, RefreshCw } from 'lucide-react'
 import BottomNavbar from '@/components/BottomNavbar'
 import Loading from '@/components/loading/page'
 
+import { Suspense } from 'react'
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
 
-export default function OrderPage() {
+function OrderContent() {
   const { data: session, status } = useSession()
   const router = useRouter()
-  const [activeTab, setActiveTab] = useState('incomplete')
+  const searchParams = useSearchParams()
+  const tabQuery = searchParams.get('tab')
+  const [activeTab, setActiveTab] = useState(tabQuery || 'incomplete')
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -75,9 +79,9 @@ export default function OrderPage() {
     return str.length > 8 ? `#${str.slice(-8).toUpperCase()}` : `#${str.toUpperCase()}`
   }
 
-  if (status === 'loading' || loading) {
-    return <Loading />
-  }
+  // if (status === 'loading' || loading) {
+  //   return <Loading />
+  // }
 
   const displayOrders = activeTab === 'incomplete' ? incompleteOrders : completedOrders
 
@@ -510,5 +514,13 @@ export default function OrderPage() {
         }
       `}</style>
     </div>
+  )
+}
+
+export default function OrderPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <OrderContent />
+    </Suspense>
   )
 }

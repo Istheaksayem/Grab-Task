@@ -12,8 +12,8 @@ module.exports = function (app, db) {
   const ordersCol = db.collection('orders');
 
   // Create indexes
-  userTasksCol.createIndex({ userId: 1, date: 1, platform: 1 }).catch(() => {});
-  userTasksCol.createIndex({ userId: 1, date: 1 }).catch(() => {});
+  userTasksCol.createIndex({ userId: 1, date: 1, platform: 1 }).catch(() => { });
+  userTasksCol.createIndex({ userId: 1, date: 1 }).catch(() => { });
 
   // ============================================
   // TASK CONFIGURATION (ADMIN)
@@ -61,9 +61,9 @@ module.exports = function (app, db) {
   // PUT update task configuration
   app.put('/api/admin/task-config', async (req, res) => {
     try {
-      const { 
-        vipRates, day1Tasks, day2Tasks, day3Tasks, 
-        minBalance, maxDailyTasks, minWithdraw, rewardDelay 
+      const {
+        vipRates, day1Tasks, day2Tasks, day3Tasks,
+        minBalance, maxDailyTasks, minWithdraw, rewardDelay
       } = req.body;
 
       const updateData = {
@@ -187,11 +187,11 @@ module.exports = function (app, db) {
       } else {
         // Synchronize tasks: handle new products and deleted products
         let tasksModified = false;
-        
+
         // 1. Remove deleted products (keep completed/grabbed)
         const currentProductIds = products.map(p => p._id.toString());
         const originalLength = userTasks.tasks.length;
-        userTasks.tasks = userTasks.tasks.filter(t => 
+        userTasks.tasks = userTasks.tasks.filter(t =>
           currentProductIds.includes(t.id) || t.status === 'completed' || t.status === 'grabbed'
         );
 
@@ -200,14 +200,14 @@ module.exports = function (app, db) {
           // Re-calculate currentTaskIndex and statuses
           const firstIncompleteIdx = userTasks.tasks.findIndex(t => t.status !== 'completed');
           userTasks.currentTaskIndex = firstIncompleteIdx !== -1 ? firstIncompleteIdx : userTasks.tasks.length;
-          
+
           userTasks.tasks.forEach((t, idx) => {
             if (t.status === 'locked' || t.status === 'available') {
               t.status = (idx === userTasks.currentTaskIndex) ? 'available' : 'locked';
             }
             t.taskNumber = idx + 1;
           });
-          
+
           if (userTasks.currentTaskIndex >= userTasks.tasks.length && userTasks.tasks.length > 0) {
             userTasks.status = 'completed';
           } else {
@@ -240,7 +240,7 @@ module.exports = function (app, db) {
           }));
 
           userTasks.tasks = [...userTasks.tasks, ...newTasks];
-          
+
           // If it was completed, make it in progress and unlock the first new task
           if (userTasks.status === 'completed') {
             userTasks.status = 'in_progress';
@@ -253,13 +253,13 @@ module.exports = function (app, db) {
         if (tasksModified) {
           await userTasksCol.updateOne(
             { _id: userTasks._id },
-            { 
-              $set: { 
+            {
+              $set: {
                 tasks: userTasks.tasks,
                 status: userTasks.status,
                 currentTaskIndex: userTasks.currentTaskIndex,
                 updatedAt: new Date()
-              } 
+              }
             }
           );
         }
@@ -513,10 +513,10 @@ module.exports = function (app, db) {
 
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      
+
       const yesterday = new Date(today);
       yesterday.setDate(yesterday.getDate() - 1);
-      
+
       const yesterdayEnd = new Date(yesterday);
       yesterdayEnd.setHours(23, 59, 59, 999);
 

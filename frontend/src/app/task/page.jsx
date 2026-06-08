@@ -31,7 +31,7 @@ function TaskContent() {
     if (status === 'authenticated' && session?.user?.id) {
       fetchTasks()
     }
-  }, [status, session])
+  }, [status, session?.user?.id])
 
   const fetchTasks = async () => {
     try {
@@ -79,7 +79,7 @@ function TaskContent() {
         // Update user session balance if needed
         if (update) update()
         // Redirect to order page after short delay so toast is visible
-        setTimeout(() => router.push('/order'), 1000)
+        setTimeout(() => router.push('/order?tab=complete'), 1000)
       } else {
         showToast(data.message || 'Failed to submit order', 'error')
       }
@@ -91,9 +91,9 @@ function TaskContent() {
     }
   }
 
-  if (status === 'loading' || loading) {
-    return <Loading />
-  }
+  // if (status === 'loading' || loading) {
+  //   return <Loading />
+  // }
 
   if (status === 'unauthenticated') {
     router.push('/login')
@@ -161,7 +161,24 @@ function TaskContent() {
 
         {/* Task List */}
         <div className="space-y-4">
-          {taskData?.tasks?.map((task, index) => {
+          {(loading || status === 'loading') ? (
+            /* Skeleton Loader */
+            Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="card p-4 rounded-xl bg-[var(--bg-card)] shadow-sm border border-[var(--border-light)] flex gap-4 animate-pulse">
+                <div className="w-20 h-20 bg-gray-200 dark:bg-gray-700 rounded-lg flex-shrink-0"></div>
+                <div className="flex-1 flex flex-col justify-between py-1">
+                  <div>
+                    <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-3/4 mb-2"></div>
+                    <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-1/2"></div>
+                  </div>
+                  <div className="flex justify-between items-center mt-2">
+                    <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-1/4"></div>
+                    <div className="h-8 bg-gray-200 dark:bg-gray-700 rounded w-20"></div>
+                  </div>
+                </div>
+              </div>
+            ))
+          ) : taskData?.tasks?.map((task, index) => {
             const product = task.products?.[0] || {}
             return (
               <div key={task.id} className="card p-4 rounded-xl bg-[var(--bg-card)] shadow-sm border border-[var(--border-light)] relative overflow-hidden">
@@ -240,7 +257,7 @@ function TaskContent() {
             )
           })}
 
-          {(!taskData?.tasks || taskData.tasks.length === 0) && (
+          {!loading && status !== 'loading' && (!taskData?.tasks || taskData.tasks.length === 0) && (
             <div className="text-center py-10 text-[var(--text-secondary)] bg-[var(--bg-card)] rounded-xl border border-[var(--border-light)]">
               <Package size={48} className="mx-auto mb-3 opacity-20" />
               <p>No tasks available for this VIP level.</p>
