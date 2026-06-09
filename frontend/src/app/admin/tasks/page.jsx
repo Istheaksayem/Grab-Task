@@ -10,7 +10,7 @@ export default function TaskConfigPage() {
   const [taskConfig, setTaskConfig] = useState(null)
   const [taskTemplates, setTaskTemplates] = useState([])
   const [vipRules, setVipRules] = useState([])
-  
+
   // Modal state
   const [showModal, setShowModal] = useState(false)
   const [editingTask, setEditingTask] = useState(null)
@@ -19,12 +19,13 @@ export default function TaskConfigPage() {
     image: '',
     orderAmount: '',
     commission: '',
-    vipTier: 'VIP 1'
+    vipTier: 'VIP 1',
+    status: 'incomplete'
   })
 
   // Toast state
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' })
-  
+
   // Global Settings State
   const [globalSettings, setGlobalSettings] = useState({
     day1Tasks: 25,
@@ -113,9 +114,9 @@ export default function TaskConfigPage() {
         },
         body: JSON.stringify(globalSettings)
       })
-      
+
       const data = await response.json()
-      
+
       if (data.success) {
         showToast('Global settings saved successfully!', 'success')
       } else {
@@ -135,7 +136,8 @@ export default function TaskConfigPage() {
         image: task.image || '',
         orderAmount: task.orderAmount,
         commission: task.commission,
-        vipTier: task.vipTier
+        vipTier: task.vipTier,
+        status: task.status || 'incomplete'
       })
     } else {
       setEditingTask(null)
@@ -144,7 +146,8 @@ export default function TaskConfigPage() {
         image: '',
         orderAmount: '',
         commission: '',
-        vipTier: 'VIP 1'
+        vipTier: 'VIP 1',
+        status: 'incomplete'
       })
     }
     setShowModal(true)
@@ -168,20 +171,20 @@ export default function TaskConfigPage() {
   const handleSubmitTask = async (e) => {
     e.preventDefault()
     try {
-      const url = editingTask 
-        ? `${API_URL}/api/admin/products/${editingTask._id}` 
+      const url = editingTask
+        ? `${API_URL}/api/admin/products/${editingTask._id}`
         : `${API_URL}/api/admin/products`
-        
+
       const method = editingTask ? 'PUT' : 'POST'
-      
+
       const response = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData)
       })
-      
+
       const data = await response.json()
-      
+
       if (data.success) {
         showToast(`Task ${editingTask ? 'updated' : 'created'} successfully!`, 'success')
         setShowModal(false)
@@ -197,12 +200,12 @@ export default function TaskConfigPage() {
 
   const handleDeleteTask = async (id) => {
     if (!window.confirm('Are you sure you want to delete this task?')) return
-    
+
     try {
       const response = await fetch(`${API_URL}/api/admin/products/${id}`, {
         method: 'DELETE'
       })
-      
+
       const data = await response.json()
       if (data.success) {
         showToast('Task deleted successfully', 'success')
@@ -229,11 +232,10 @@ export default function TaskConfigPage() {
       {/* Toast Notification */}
       {toast.show && (
         <div className="fixed top-4 right-4 z-50 transition-all duration-300 ease-out transform translate-x-0 opacity-100">
-          <div className={`flex items-center gap-3 px-6 py-4 rounded-lg shadow-lg ${
-            toast.type === 'success' 
-              ? 'bg-green-500 text-white' 
-              : 'bg-red-500 text-white'
-          }`}>
+          <div className={`flex items-center gap-3 px-6 py-4 rounded-lg shadow-lg ${toast.type === 'success'
+            ? 'bg-green-500 text-white'
+            : 'bg-red-500 text-white'
+            }`}>
             {toast.type === 'success' ? <CheckCircle size={24} /> : <XCircle size={24} />}
             <span className="font-medium">{toast.message}</span>
           </div>
@@ -246,7 +248,7 @@ export default function TaskConfigPage() {
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Task / Grab Configuration</h1>
           <p className="text-gray-600">Configure tasks, commissions, and grab rules</p>
         </div>
-        <button 
+        <button
           onClick={() => handleOpenModal()}
           className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2"
         >
@@ -261,31 +263,31 @@ export default function TaskConfigPage() {
           <Settings size={24} className="text-blue-600" />
           Global Settings
         </h2>
-        
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Day 1 Task Count</label>
-            <input type="number" value={globalSettings.day1Tasks} onChange={(e) => setGlobalSettings({...globalSettings, day1Tasks: parseInt(e.target.value)})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+            <input type="number" value={globalSettings.day1Tasks} onChange={(e) => setGlobalSettings({ ...globalSettings, day1Tasks: parseInt(e.target.value) })} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Minimum Balance</label>
-            <input type="number" value={globalSettings.minBalance} onChange={(e) => setGlobalSettings({...globalSettings, minBalance: parseInt(e.target.value)})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+            <input type="number" value={globalSettings.minBalance} onChange={(e) => setGlobalSettings({ ...globalSettings, minBalance: parseInt(e.target.value) })} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Max Daily Tasks</label>
-            <input type="number" value={globalSettings.maxDailyTasks} onChange={(e) => setGlobalSettings({...globalSettings, maxDailyTasks: parseInt(e.target.value)})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+            <input type="number" value={globalSettings.maxDailyTasks} onChange={(e) => setGlobalSettings({ ...globalSettings, maxDailyTasks: parseInt(e.target.value) })} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Day 2 Task Count</label>
-            <input type="number" value={globalSettings.day2Tasks} onChange={(e) => setGlobalSettings({...globalSettings, day2Tasks: parseInt(e.target.value)})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+            <input type="number" value={globalSettings.day2Tasks} onChange={(e) => setGlobalSettings({ ...globalSettings, day2Tasks: parseInt(e.target.value) })} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Reward Delay (Sec)</label>
-            <input type="number" value={globalSettings.rewardDelay} onChange={(e) => setGlobalSettings({...globalSettings, rewardDelay: parseInt(e.target.value) || 0})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+            <input type="number" value={globalSettings.rewardDelay} onChange={(e) => setGlobalSettings({ ...globalSettings, rewardDelay: parseInt(e.target.value) || 0 })} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Min Withdraw</label>
-            <input type="number" value={globalSettings.minWithdraw} onChange={(e) => setGlobalSettings({...globalSettings, minWithdraw: parseInt(e.target.value)})} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+            <input type="number" value={globalSettings.minWithdraw} onChange={(e) => setGlobalSettings({ ...globalSettings, minWithdraw: parseInt(e.target.value) })} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
           </div>
         </div>
 
@@ -299,7 +301,7 @@ export default function TaskConfigPage() {
       {/* Task Templates */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
         <h2 className="text-xl font-semibold text-gray-900 mb-4">Tasks / Products</h2>
-        
+
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
@@ -308,6 +310,7 @@ export default function TaskConfigPage() {
                 <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Amount</th>
                 <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Commission</th>
                 <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">VIP Tier</th>
+                {/* <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Status</th> */}
                 <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">Actions</th>
               </tr>
             </thead>
@@ -320,6 +323,12 @@ export default function TaskConfigPage() {
                   <td className="py-3 px-4">
                     <span className="px-3 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
                       {task.vipTier}
+                    </span>
+                  </td>
+                  <td className="py-3 px-4">
+                    <span className={`px-3 py-1 rounded-full text-xs font-semibold ${task.status === 'complete' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                      }`}>
+                      {task.status || 'incomplete'}
                     </span>
                   </td>
                   <td className="py-3 px-4">
@@ -336,7 +345,7 @@ export default function TaskConfigPage() {
               ))}
               {taskTemplates.length === 0 && (
                 <tr>
-                  <td colSpan="5" className="py-8 text-center text-gray-500">No tasks found. Add one above.</td>
+                  <td colSpan="6" className="py-8 text-center text-gray-500">No tasks found. Add one above.</td>
                 </tr>
               )}
             </tbody>
@@ -352,18 +361,18 @@ export default function TaskConfigPage() {
             <form onSubmit={handleSubmitTask} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Name</label>
-                <input 
+                <input
                   required
-                  type="text" 
-                  value={formData.name} 
-                  onChange={e => setFormData({...formData, name: e.target.value})}
+                  type="text"
+                  value={formData.name}
+                  onChange={e => setFormData({ ...formData, name: e.target.value })}
                   className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Product Image</label>
-                <input 
-                  type="file" 
+                <input
+                  type="file"
                   accept="image/*"
                   onChange={handleImageUpload}
                   className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
@@ -376,31 +385,31 @@ export default function TaskConfigPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Order Amount</label>
-                <input 
+                <input
                   required
-                  type="number" 
+                  type="number"
                   step="0.01"
-                  value={formData.orderAmount} 
-                  onChange={e => setFormData({...formData, orderAmount: e.target.value})}
+                  value={formData.orderAmount}
+                  onChange={e => setFormData({ ...formData, orderAmount: e.target.value })}
                   className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Commission</label>
-                <input 
+                <input
                   required
-                  type="number" 
+                  type="number"
                   step="0.01"
-                  value={formData.commission} 
-                  onChange={e => setFormData({...formData, commission: e.target.value})}
+                  value={formData.commission}
+                  onChange={e => setFormData({ ...formData, commission: e.target.value })}
                   className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">VIP Tier</label>
-                <select 
-                  value={formData.vipTier} 
-                  onChange={e => setFormData({...formData, vipTier: e.target.value})}
+                <select
+                  value={formData.vipTier}
+                  onChange={e => setFormData({ ...formData, vipTier: e.target.value })}
                   className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
                 >
                   {['VIP 1', 'VIP 2', 'VIP 3', 'VIP 4', 'VIP 5', 'VIP 6', 'VIP 7', 'VIP 8'].map(vip => (
@@ -408,16 +417,16 @@ export default function TaskConfigPage() {
                   ))}
                 </select>
               </div>
-              
+
               <div className="flex justify-end gap-3 mt-6">
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   onClick={() => setShowModal(false)}
                   className="px-4 py-2 border rounded-lg hover:bg-gray-50"
                 >
                   Cancel
                 </button>
-                <button 
+                <button
                   type="submit"
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
                 >

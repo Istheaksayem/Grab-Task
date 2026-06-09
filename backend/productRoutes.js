@@ -9,6 +9,7 @@ const listProjection = {
   orderAmount: 1,
   commission: 1,
   vipTier: 1,
+  status: 1,
   createdAt: 1,
   updatedAt: 1,
   hasImage: {
@@ -48,7 +49,7 @@ module.exports = function (app, db) {
   // POST add product
   app.post('/api/admin/products', async (req, res) => {
     try {
-      const { name, image, orderAmount, commission, vipTier } = req.body;
+      const { name, image, orderAmount, commission, vipTier, status } = req.body;
 
       if (!name || !vipTier) {
         return res.status(400).json({
@@ -63,6 +64,7 @@ module.exports = function (app, db) {
         orderAmount: parseFloat(orderAmount) || 0,
         commission: parseFloat(commission) || 0,
         vipTier,
+        status: status || 'incomplete',
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -191,7 +193,7 @@ module.exports = function (app, db) {
   app.put('/api/admin/products/:id', async (req, res) => {
     try {
       const { id } = req.params;
-      const { name, image, orderAmount, commission, vipTier } = req.body;
+      const { name, image, orderAmount, commission, vipTier, status } = req.body;
 
       if (!ObjectId.isValid(id)) {
         return res.status(400).json({ success: false, message: 'Invalid product ID' });
@@ -204,6 +206,7 @@ module.exports = function (app, db) {
       if (orderAmount !== undefined) updateData.orderAmount = parseFloat(orderAmount) || 0;
       if (commission !== undefined) updateData.commission = parseFloat(commission) || 0;
       if (vipTier !== undefined) updateData.vipTier = vipTier;
+      if (status !== undefined) updateData.status = status;
 
       const result = await products.updateOne(
         { _id: new ObjectId(id) },
