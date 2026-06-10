@@ -540,6 +540,14 @@ module.exports = function (app, db) {
         createdAt: new Date()
       });
 
+      // Update product status to complete in the global task configuration
+      if (ObjectId.isValid(task.id)) {
+        await db.collection('products').updateOne(
+          { _id: new ObjectId(task.id) },
+          { $set: { status: 'complete', updatedAt: new Date() } }
+        );
+      }
+
       res.json({
         success: true,
         message: 'Task completed successfully',
