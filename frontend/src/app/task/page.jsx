@@ -129,7 +129,7 @@ function TaskContent() {
             <div>
               <div className="text-sm opacity-90 mb-1">Available Balance</div>
               <div className="text-3xl font-bold">
-                {Number(taskData?.availableBalance || 0).toFixed(4)} <span className="text-lg">USDT</span>
+                {Number(taskData?.availableBalance ?? taskData?.userBalance ?? 0).toFixed(4)} <span className="text-lg">USDT</span>
               </div>
             </div>
             <div className="text-right">

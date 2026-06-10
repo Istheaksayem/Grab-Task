@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useUserBalance } from '@/hooks/useUserBalance'
 
 export default function GrabPage() {
   const router = useRouter()
@@ -65,7 +66,7 @@ export default function GrabPage() {
     return null
   }
 
-  const userBalance = session?.user?.balance || 0
+  const { balance: userBalance } = useUserBalance()
 
   return (
     <div className="min-h-screen font-sans" style={{ background: 'var(--bg-main)' }}>

@@ -18,6 +18,7 @@ function OrderContent() {
   const tabQuery = searchParams.get('tab')
   const [activeTab, setActiveTab] = useState(tabQuery || 'incomplete')
   const [orders, setOrders] = useState([])
+  const [incompleteProducts, setIncompleteProducts] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState(null)
@@ -39,12 +40,22 @@ function OrderContent() {
     else setLoading(true)
     setError(null)
     try {
-      const res = await fetch(`${API_URL}/api/orders/user/${session.user.id}`)
+      const [res, prodRes] = await Promise.all([
+        fetch(`${API_URL}/api/orders/user/${session.user.id}`),
+        fetch(`${API_URL}/api/admin/products?limit=100`)
+      ])
       const data = await res.json()
+      const prodData = await prodRes.json()
+
       if (data.success) {
         setOrders(data.data || [])
       } else {
         setError(data.message || 'Failed to load orders')
+      }
+
+      if (prodData.success) {
+        const incProducts = (prodData.data || []).filter(p => p.status === 'incomplete')
+        setIncompleteProducts(incProducts)
       }
     } catch (err) {
       console.error(err)
@@ -56,10 +67,22 @@ function OrderContent() {
   }
 
   // Split orders by status — backend saves all as 'completed' after submit
-  // "incomplete" = orders that are 'grabbed' (still in userTasks but not submitted yet)
-  // For now, all orders from ordersCol are completed (submitted)
   const completedOrders = orders.filter(o => o.status === 'completed')
-  const incompleteOrders = orders.filter(o => o.status !== 'completed')
+
+  const mappedIncompleteProducts = incompleteProducts.map(p => ({
+    _id: p._id,
+    taskId: p._id,
+    status: 'incomplete',
+    orderAmount: p.orderAmount,
+    commission: p.commission,
+    createdAt: p.createdAt,
+    products: [{
+      name: p.name,
+      image: p.image,
+      unitPrice: p.orderAmount,
+      quantity: 1
+    }]
+  }))
 
   const formatDate = (dateStr) => {
     if (!dateStr) return '—'
@@ -83,7 +106,7 @@ function OrderContent() {
   //   return <Loading />
   // }
 
-  const displayOrders = activeTab === 'incomplete' ? incompleteOrders : completedOrders
+  const displayOrders = activeTab === 'incomplete' ? mappedIncompleteProducts : completedOrders
 
   return (
     <div className="orders-page">
@@ -110,7 +133,7 @@ function OrderContent() {
           className={`tab-button ${activeTab === 'incomplete' ? 'tab-active' : ''}`}
           onClick={() => setActiveTab('incomplete')}
         >
-          Incomplete ({incompleteOrders.length})
+          Incomplete ({mappedIncompleteProducts.length})
 
         </button>
         <button
