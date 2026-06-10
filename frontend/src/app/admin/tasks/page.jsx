@@ -156,8 +156,8 @@ export default function TaskConfigPage() {
   const handleImageUpload = (e) => {
     const file = e.target.files[0]
     if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        showToast('Image must be less than 2MB', 'error')
+      if (file.size > 5 * 1024 * 1024) {
+        showToast('Image must be less than 5MB', 'error')
         return
       }
       const reader = new FileReader()
